@@ -1,0 +1,56 @@
+From 25f28dedd5a518eebc9b44dd21b05627f882a706 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 11:11:08 -0600
+Subject: [PATCH 7/7] build/rpi: check the binary's ELF header without file(1);
+ document the prebuilt package
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01A87sfZ2f4qQoPSP2gEGNAP
+---
+ build/rpi/README.md  | 13 +++++++++++++
+ build/rpi/install.sh |  5 ++++-
+ 2 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index b7020ac5..024ffad7 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -37,6 +37,19 @@ boot → systemd: funeos.service (user "funeos", tty7, logind session)
+ 4. If the panel shows a wrong mode on HDMI, add this to the end of the single line in
+    `/boot/firmware/cmdline.txt`: ` video=HDMI-A-1:1024x600@60`
+ 
++## 2a. Prebuilt package (skip the build)
++
++If you have `funeos-rpi-prebuilt.tar.gz`, copy it to the Pi and:
++
++```sh
++tar xzf funeos-rpi-prebuilt.tar.gz
++cd funeos-rpi
++sudo ./install.sh --dac boss      # or: --dac katana
++sudo reboot
++```
++
++Then continue at step 4. To build it yourself instead, use step 2.
++
+ ## 2. Build (on the Pi)
+ 
+ ```sh
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index 05d0ed56..749d7a5f 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -42,7 +42,10 @@ case $rotate in 90 | 270) ;; *) die "--rotate must be 90 or 270" ;; esac
+ [[ $EUID -eq 0 ]] || die "run with sudo"
+ [[ $(uname -m) == aarch64 ]] || die "this is for 64-bit Raspberry Pi OS (aarch64)"
+ [[ -x $stage/bin/funeos ]] || die "no $stage/bin/funeos; run build/rpi/build-on-pi.sh first"
+-file "$stage/bin/funeos" | grep -q "ARM aarch64" || die "$stage/bin/funeos is not an aarch64 binary"
++# ELF magic and e_machine 0xb7 (AArch64), read without needing the file(1) tool
++[[ $(od -An -tx1 -N4 "$stage/bin/funeos" | tr -d ' \n') == 7f454c46 &&
++    $(od -An -tx1 -j18 -N2 "$stage/bin/funeos" | tr -d ' \n') == b700 ]] ||
++    die "$stage/bin/funeos is not an aarch64 binary"
+ 
+ echo "install: packages"
+ apt-get update
+-- 
+2.43.0
+

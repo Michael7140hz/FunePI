@@ -1,0 +1,713 @@
+From 5a3468eb0bf6015305f874ae07ee25783253876d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 12:28:22 -0600
+Subject: [PATCH 5/7] build/rpi: build on the Pi, install as a cage kiosk with
+ an Allo DAC HAT
+
+build-on-pi.sh   native gcc-14 toolchain + lib64-shaped sysroot, audio-libs.conf, BOARD=rpi dev build, stage
+install.sh       cage, funeos system user, sandboxed systemd unit on tty7, config.txt overlay block
+funeos-session   wlr-randr portrait rotation, DAC detection, private ~/.asoundrc, exec funeOS
+funeos-touch-rotate  libinput calibration matrix via udev
+uninstall.sh, README.md
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01A87sfZ2f4qQoPSP2gEGNAP
+---
+ build/rpi/.gitignore                |   3 +
+ build/rpi/README.md                 | 121 ++++++++++++++++++++++
+ build/rpi/build-on-pi.sh            | 149 ++++++++++++++++++++++++++++
+ build/rpi/files/funeos-session      |  76 ++++++++++++++
+ build/rpi/files/funeos-touch-rotate |  29 ++++++
+ build/rpi/files/funeos.conf         |  22 ++++
+ build/rpi/files/funeos.service      |  58 +++++++++++
+ build/rpi/files/pam-funeos-cage     |   7 ++
+ build/rpi/install.sh                | 117 ++++++++++++++++++++++
+ build/rpi/uninstall.sh              |  31 ++++++
+ 10 files changed, 613 insertions(+)
+ create mode 100644 build/rpi/.gitignore
+ create mode 100644 build/rpi/README.md
+ create mode 100755 build/rpi/build-on-pi.sh
+ create mode 100755 build/rpi/files/funeos-session
+ create mode 100755 build/rpi/files/funeos-touch-rotate
+ create mode 100644 build/rpi/files/funeos.conf
+ create mode 100644 build/rpi/files/funeos.service
+ create mode 100644 build/rpi/files/pam-funeos-cage
+ create mode 100755 build/rpi/install.sh
+ create mode 100755 build/rpi/uninstall.sh
+
+diff --git a/build/rpi/.gitignore b/build/rpi/.gitignore
+new file mode 100644
+index 00000000..22aa1526
+--- /dev/null
++++ b/build/rpi/.gitignore
+@@ -0,0 +1,3 @@
++stage/
++stage.new/
++build.log
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+new file mode 100644
+index 00000000..b7020ac5
+--- /dev/null
++++ b/build/rpi/README.md
+@@ -0,0 +1,121 @@
++# funeOS on a Raspberry Pi 4/5 (desktop player)
++
++An unofficial port of funeOS to a Raspberry Pi built as a desktop player: a
++1024×600 touchscreen turned to portrait (600×1024) and an Allo Boss or Katana
++DAC HAT. It is not supported by the funeOS project.
++
++| Part | Choice |
++| --- | --- |
++| Board | Raspberry Pi 4 or 5 (2 GB RAM or more; 4 GB+ to build) |
++| OS | Raspberry Pi OS Lite 64-bit, Debian 13 "trixie" |
++| Screen | 1024×600 HDMI or DSI touch panel, mounted portrait |
++| DAC | Allo Boss (PCM5122) or Allo Katana (ES9038Q2M) |
++
++## How it runs
++
++```
++boot → systemd: funeos.service (user "funeos", tty7, logind session)
++     → cage (single-app Wayland compositor)
++     → funeos-session: wlr-randr rotates the panel, finds the DAC, writes ~/.asoundrc
++     → funeOS (BOARD=rpi, a "pb"-family hosted build)
++```
++
++* **Display**: funeOS renders a 600×1024 window. `wlr-randr --transform 90|270` turns
++  the 1024×600 panel to match. Touch is rotated by a udev libinput calibration matrix
++  (`funeos-touch-rotate`).
++* **Audio**: funeOS opens the ALSA device `funeos`, a `plug` on `hw:<DAC>`. When the
++  DAC supports the track's sample format and rate, samples pass through unchanged.
++  Volume uses the DAC's own hardware control (`Digital` on the Boss, `Master` on the Katana).
++* **No network**: this build has funeOS networking compiled out (`FD_NET=0`), and the
++  service blocks IP traffic (`IPAddressDeny=any`).
++
++## 1. Prepare the Pi
++
++1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager. Enable SSH and set a user.
++2. Fit the DAC HAT and connect the panel (HDMI plus USB touch, or DSI).
++3. Boot, then update: `sudo apt update && sudo apt full-upgrade -y && sudo reboot`
++4. If the panel shows a wrong mode on HDMI, add this to the end of the single line in
++   `/boot/firmware/cmdline.txt`: ` video=HDMI-A-1:1024x600@60`
++
++## 2. Build (on the Pi)
++
++```sh
++sudo apt install -y git
++git clone https://github.com/seilent/funeos.git
++cd funeos
++git am /path/to/rpi-patches/*.patch     # the Pi port patches
++build/rpi/build-on-pi.sh
++```
++
++It installs the build packages, prepares a toolchain from the Pi's own gcc-14, and
++runs `BOARD=rpi player/build.sh dev`. That build downloads its pinned third-party
++sources and fonts, each checked against a SHA-256 in the build scripts. The result
++is staged in `build/rpi/stage/`.
++
++Expect roughly 20–40 minutes on a Pi 5 and over an hour on a Pi 4. The script runs
++one compile job per 1.5 GB of RAM. The log is `build/rpi/build.log`.
++
++## 3. Install
++
++```sh
++sudo build/rpi/install.sh --dac boss      # or: --dac katana
++sudo reboot
++```
++
++Options: `--rotate 90|270` (default 90) and `--user NAME` (the account added to the
++`funeos` group so it can copy music; defaults to the one running sudo).
++
++## 4. Add music
++
++Copy files into `/var/lib/funeos/music` (your user is in the `funeos` group after a
++re-login), for example from another computer:
++
++```sh
++scp -r "Some Album" pi@funeos-pi.local:/var/lib/funeos/music/
++```
++
++For a USB drive, mount it (e.g. at `/media/music` via `/etc/fstab`), then set
++`FUNEOS_LIBRARY=/media/music` and `FUNEOS_MOUNT=/media/music` in `/etc/funeos/funeos.conf`.
++
++## Settings
++
++`/etc/funeos/funeos.conf`, then `sudo systemctl restart funeos`:
++
++| Key | Meaning |
++| --- | --- |
++| `FUNEOS_ROTATE` | `90` or `270` |
++| `FUNEOS_OUTPUT` | output to rotate; empty = first one (`HDMI-A-1`, `DSI-1`…) |
++| `FUNEOS_CARD` | ALSA card id; empty = auto (`cat /proc/asound/cards`) |
++| `FUNEOS_VOLUME_CTL` | mixer control base name; empty = auto |
++| `FUNEOS_LIBRARY` | music folder |
++| `FUNEOS_MOUNT` | mount point to watch when the library is on a removable drive |
++
++## Troubleshooting
++
++* **Picture upside down**: switch `FUNEOS_ROTATE` between 90 and 270, then run
++  `sudo funeos-touch-rotate <same value>`.
++* **Picture right but touch wrong**: try `sudo funeos-touch-rotate 270` (or `90`), then
++  `sudo systemctl restart funeos`. If touch is now rotated twice, the panel reports its
++  output and cage already rotates it; turn ours off with `sudo funeos-touch-rotate 0`.
++* **No sound**: `aplay -l` should list `BossDAC` (Boss) or the Katana. Check that the
++  funeOS block is at the end of `/boot/firmware/config.txt` and that nothing else
++  loads an audio overlay. The log shows the chosen card: `journalctl -u funeos -b`.
++* **Logs**: `journalctl -u funeos -f`.
++* **Leave the kiosk**: over SSH, `sudo systemctl stop funeos`. VT switching (Ctrl+Alt+F1) is off by design.
++
++## Uninstall
++
++```sh
++sudo build/rpi/uninstall.sh            # keeps /var/lib/funeos
++sudo build/rpi/uninstall.sh --purge    # also deletes the music folder and the user
++```
++
++## Security notes
++
++* funeOS runs as the unprivileged `funeos` user (no password, no login shell), with
++  systemd sandboxing: `NoNewPrivileges`, no capabilities, read-only `/usr` `/etc`
++  `/boot`, no `/home`, private `/tmp`, no IP sockets, and writes only to `/var/lib/funeos`.
++* The process parses every audio file and image in the library, so only add files you trust.
++* Keep the OS patched (`sudo apt full-upgrade`): cage, wlroots, Mesa, ALSA and BlueZ come
++  from Debian and get its security updates. The decoders and fonts inside funeOS are pinned
++  in the build scripts and change only when you rebuild.
+diff --git a/build/rpi/build-on-pi.sh b/build/rpi/build-on-pi.sh
+new file mode 100755
+index 00000000..9e98c66a
+--- /dev/null
++++ b/build/rpi/build-on-pi.sh
+@@ -0,0 +1,149 @@
++#!/usr/bin/env bash
++# Build funeOS for the Raspberry Pi (BOARD=rpi) on the Pi itself.
++#
++# Target: Raspberry Pi 4 or 5, 64-bit Raspberry Pi OS Lite (Debian 13 "trixie").
++# Run as your normal user from anywhere in the repo:  build/rpi/build-on-pi.sh
++# sudo is used only to apt-get the build packages.
++#
++# Every third-party download the build makes is pinned by SHA-256 in
++# player/build.sh, player/audio/build.sh and player/pins.sh; a mismatch stops it.
++set -euo pipefail
++export LC_ALL=C
++
++here=$(cd "$(dirname "$0")" && pwd)
++repo=$(cd "$here/../.." && pwd)
++cache=${FUNEOS_CACHE:-$HOME/.cache/funeos}
++stage=$here/stage
++
++die() { echo "build-on-pi: $*" >&2; exit 1; }
++warn() { echo "build-on-pi: warning: $*" >&2; }
++
++[[ $EUID -ne 0 ]] || die "run as your normal user, not root (sudo is used for apt only)"
++[[ $(uname -m) == aarch64 ]] || die "this needs 64-bit Raspberry Pi OS (aarch64), found $(uname -m)"
++# shellcheck disable=SC1091
++. /etc/os-release
++[[ ${VERSION_CODENAME:-} == trixie ]] || warn "tested on Debian/Pi OS trixie, this is ${VERSION_CODENAME:-unknown}"
++
++pkgs=(build-essential gcc-14 g++-14 binutils libasound2-dev libwayland-dev libdbus-1-dev
++    curl ca-certificates unzip xz-utils bzip2 python3 patch file git)
++missing=()
++for p in "${pkgs[@]}"; do
++    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
++done
++if ((${#missing[@]})); then
++    echo "build-on-pi: installing ${missing[*]}"
++    sudo apt-get update
++    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
++fi
++command -v aarch64-linux-gnu-g++-14 >/dev/null || die "no aarch64-linux-gnu-g++-14 after installing g++-14"
++
++# 1. Toolchain: the build expects a bootlin-style tree; point it at the Pi's own gcc-14.
++tc_name=$(sed -n 's/^ *a64g) tc_name=\([^ ]*\) .*/\1/p' "$repo/player/objects.sh")
++[[ $tc_name =~ ^aarch64--glibc--[a-z0-9.-]+$ ]] || die "cannot read the a64g toolchain name from player/objects.sh"
++tc=$cache/$tc_name/bin
++mkdir -p "$tc"
++for t in gcc g++; do
++    cat > "$tc/aarch64-linux-$t.new" <<EOF
++#!/bin/sh
++# generated by build/rpi/build-on-pi.sh: native gcc-14 with a lib64-shaped sysroot
++for a in "\$@"; do
++    case \$a in --sysroot=*) exec /usr/bin/aarch64-linux-gnu-$t-14 "\$@" -L"\${a#--sysroot=}/usr/lib64" -B"\${a#--sysroot=}/usr/lib64" ;; esac
++done
++exec /usr/bin/aarch64-linux-gnu-$t-14 "\$@"
++EOF
++    chmod 755 "$tc/aarch64-linux-$t.new"
++    mv -f "$tc/aarch64-linux-$t.new" "$tc/aarch64-linux-$t"
++done
++ln -sfn /usr/bin/aarch64-linux-gnu-cpp-14 "$tc/aarch64-linux-cpp"
++ln -sfn /usr/bin/aarch64-linux-gnu-gcc-ar-14 "$tc/aarch64-linux-gcc-ar"
++for t in ar as ld nm objcopy objdump ranlib readelf strip size strings addr2line c++filt; do
++    [[ -x /usr/bin/aarch64-linux-gnu-$t ]] || die "no /usr/bin/aarch64-linux-gnu-$t"
++    ln -sfn "/usr/bin/aarch64-linux-gnu-$t" "$tc/aarch64-linux-$t"
++done
++
++# 2. Sysroot: the Pi's own headers and libraries, shaped like the pinned Fedora one.
++sr=$cache/rpi-sysroot
++rm -rf "$sr"
++mkdir -p "$sr/usr"
++ln -sfn /usr/include "$sr/usr/include"
++ln -sfn /usr/lib "$sr/usr/lib"
++ln -sfn /usr/lib/aarch64-linux-gnu "$sr/usr/lib64"
++ln -sfn usr/lib "$sr/lib"
++ln -sfn usr/lib64 "$sr/lib64"
++for f in libasound.so libwayland-client.so libdbus-1.so libc.so; do
++    [[ -e $sr/usr/lib64/$f ]] || die "sysroot has no $f (are the -dev packages installed?)"
++done
++
++# 3. Audio library sources: player/audio/build.sh pins each one by SHA-256 but reads
++#    where to fetch it from ~/.config/funeos/audio-libs.conf. Write the upstream
++#    locations if the file is missing; a wrong or tampered download fails the hash.
++conf=$HOME/.config/funeos/audio-libs.conf
++if [[ ! -e $conf ]]; then
++    demac_rev=$(sed -n 's/^demac_rev=\([0-9a-f]\{40\}\)$/\1/p' "$repo/player/audio/build.sh")
++    [[ -n $demac_rev ]] || die "cannot read demac_rev from player/audio/build.sh"
++    install -d -m 0755 "$(dirname "$conf")"
++    umask 022
++    cat > "$conf" <<EOF
++# name url -- written by build/rpi/build-on-pi.sh; every file is checked against
++# the SHA-256 pinned in player/audio/build.sh
++dr_flac.h https://raw.githubusercontent.com/mackron/dr_libs/dfe8377631000664666519fdb83da193fd8037f4/dr_flac.h
++dr_wav.h https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_wav.h
++demac https://raw.githubusercontent.com/Rockbox/rockbox/$demac_rev/lib/rbcodec/codecs/demac/libdemac
++demac-copying https://raw.githubusercontent.com/Rockbox/rockbox/$demac_rev/docs/COPYING
++tinyalsa-2.0.0 https://github.com/tinyalsa/tinyalsa/archive/refs/tags/v2.0.0.tar.gz
++libmad-0.15.1b https://deb.debian.org/debian/pool/main/libm/libmad/libmad_0.15.1b.orig.tar.gz
++libmad-debian https://deb.debian.org/debian/pool/main/libm/libmad/libmad_0.15.1b-11.debian.tar.xz
++fdk-aac-2.0.3 https://github.com/mstorsjo/fdk-aac/archive/refs/tags/v2.0.3.tar.gz
++alac-c38887c5c5e64a4b31108733bd79ca9b2496d987 https://github.com/macosforge/alac/archive/c38887c5c5e64a4b31108733bd79ca9b2496d987.tar.gz
++libogg-1.3.5 https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.gz
++tremor-820fb3237ea81af44c9cc468c8b4e20128e3e5ad https://gitlab.xiph.org/xiph/tremor/-/archive/820fb3237ea81af44c9cc468c8b4e20128e3e5ad/tremor-820fb3237ea81af44c9cc468c8b4e20128e3e5ad.tar.gz
++opus-1.5.2 https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz
++opusfile-0.12 https://downloads.xiph.org/releases/opus/opusfile-0.12.tar.gz
++wavpack-5.9.0 https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0.tar.xz
++EOF
++    echo "build-on-pi: wrote $conf"
++else
++    echo "build-on-pi: using your existing $conf"
++fi
++
++# 4. Memory: the UI translation units are large; keep about 1.5 GB per compile job.
++mem_kb=$(awk '$1 == "MemTotal:" {print $2}' /proc/meminfo)
++jobs=$(( mem_kb / 1500000 ))
++(( jobs >= 1 )) || jobs=1
++(( jobs <= $(nproc) )) || jobs=$(nproc)
++echo "build-on-pi: $(( mem_kb / 1024 )) MB RAM, $jobs compile jobs"
++
++# 5. Build.
++cd "$repo"
++# FUNEOS_ANY_HOST: the build host is this aarch64 Pi, not the recorded x86-64 host
++export FUNEOS_SYSTEM_TC=1 FUNEOS_SYSROOT=$sr BOARD=rpi FUNEOS_SHOTS=0 FUNEOS_ANY_HOST=1
++export FUNEOS_FALLBACK_DIR=$cache/fallback MAKEFLAGS="-j$jobs"
++log=$here/build.log
++echo "build-on-pi: building (log: $log), this takes a while on a Pi"
++if ! player/build.sh dev > "$log" 2>&1; then
++    tail -n 30 "$log" >&2
++    die "build failed, see $log"
++fi
++
++# 6. Stage what the Pi installer needs.
++out=$repo/player/out/rpi
++bin=$out/a64g
++[[ -x $bin/funeos && -x $bin/funeos-ctl ]] || die "no $bin/funeos after the build"
++file "$bin/funeos" | grep -q "ARM aarch64" || die "$bin/funeos is not an aarch64 binary"
++rm -rf "$stage.new"
++mkdir -p "$stage.new/bin"
++install -m 0755 "$bin/funeos" "$bin/funeos-ctl" "$stage.new/bin/"
++cp -a "$out/fonts" "$stage.new/fonts"
++cp -a "$out/fallback" "$stage.new/fallback"
++mkdir -p "$stage.new/licenses"
++[[ -d $out/licenses ]] && cp -a "$out/licenses/." "$stage.new/licenses/"
++find "$out/audio" -type d -name licenses -exec cp -a {}/. "$stage.new/licenses/" \; 2>/dev/null || true
++cp "$repo/LICENSE" "$stage.new/licenses/funeos-LICENSE.txt"
++[[ -f $repo/THIRD_PARTY.md ]] && cp "$repo/THIRD_PARTY.md" "$stage.new/licenses/"
++git -C "$repo" describe --always --dirty > "$stage.new/VERSION" 2>/dev/null || echo dev > "$stage.new/VERSION"
++rm -rf "$stage"
++mv "$stage.new" "$stage"
++
++max=$(aarch64-linux-gnu-readelf -V "$stage/bin/funeos" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
++echo "build-on-pi: done, staged in $stage (needs $max)"
++echo "build-on-pi: next:  sudo $here/install.sh --dac boss   (or --dac katana)"
+diff --git a/build/rpi/files/funeos-session b/build/rpi/files/funeos-session
+new file mode 100755
+index 00000000..c6f8d7e1
+--- /dev/null
++++ b/build/rpi/files/funeos-session
+@@ -0,0 +1,76 @@
++#!/bin/sh
++# funeOS session for the Raspberry Pi build. cage runs this as its one client:
++#  1. rotate the panel to portrait with wlr-randr (before funeOS maps its window),
++#  2. find the DAC HAT and point the ALSA "funeos" pcm/ctl at it,
++#  3. exec funeOS.
++# Settings come from /etc/funeos/funeos.conf through the systemd unit.
++set -eu
++
++log() { echo "funeos-session: $*" >&2; }
++
++ROTATE=${FUNEOS_ROTATE:-90}
++case $ROTATE in 90 | 270) ;; *) log "FUNEOS_ROTATE=$ROTATE, want 90 or 270; using 90"; ROTATE=90 ;; esac
++
++# --- 1. display -----------------------------------------------------------
++out=${FUNEOS_OUTPUT:-}
++if [ -z "$out" ]; then
++    # first connected output: wlr-randr prints each output name at column 0
++    out=$(wlr-randr 2>/dev/null | awk '/^[^ \t]/ {print $1; exit}')
++fi
++if [ -n "$out" ]; then
++    if ! wlr-randr --output "$out" --transform "$ROTATE"; then
++        log "wlr-randr could not rotate $out"
++    fi
++else
++    log "no Wayland output found to rotate"
++fi
++
++# --- 2. audio ---------------------------------------------------------------
++card=${FUNEOS_CARD:-}
++if [ -z "$card" ] && [ -r /proc/asound/cards ]; then
++    # /proc/asound/cards lines: " 1 [BossDAC        ]: ..."; prefer a known HAT
++    card=$(awk -F'[][]' '/^ *[0-9]+ \[/ {gsub(/ /, "", $2); print $2}' /proc/asound/cards |
++        grep -m1 -iE '^(BossDAC|Boss|Katana|sndrpikatana|AlloKatana)' || true)
++    if [ -z "$card" ]; then
++        card=$(awk -F'[][]' '/^ *[0-9]+ \[/ {gsub(/ /, "", $2); print $2}' /proc/asound/cards |
++            grep -viE '^(vc4hdmi|vc4-hdmi|Headphones|bcm2835|HDMI)' | head -n1 || true)
++    fi
++fi
++# card ids are [A-Za-z0-9_-]; refuse anything else before writing it into a config
++case $card in *[!A-Za-z0-9_-]* | "") card= ;; esac
++
++if [ -n "$card" ]; then
++    if [ -z "${FUNEOS_VOLUME_CTL:-}" ]; then
++        if amixer -c "$card" scontrols 2>/dev/null | grep -q "'Digital'"; then
++            FUNEOS_VOLUME_CTL=Digital        # PCM512x (Allo Boss)
++        else
++            FUNEOS_VOLUME_CTL=Master         # Allo Katana and most others
++        fi
++    fi
++    export FUNEOS_VOLUME_CTL
++    umask 077
++    tmp=$HOME/.asoundrc.$$
++    cat > "$tmp" <<EOF
++# written by funeos-session at each start; edit /etc/funeos/funeos.conf instead
++pcm.funeos {
++    type plug
++    slave.pcm "hw:CARD=$card,DEV=0"
++}
++ctl.funeos {
++    type hw
++    card "$card"
++}
++EOF
++    mv -f "$tmp" "$HOME/.asoundrc"
++    log "audio on card $card, volume control '$FUNEOS_VOLUME_CTL'"
++else
++    log "no DAC found in /proc/asound/cards; funeOS starts without sound"
++fi
++
++# --- 3. funeOS --------------------------------------------------------------
++export FUNEOS_LIBRARY_ROOT=${FUNEOS_LIBRARY:-/var/lib/funeos/music}
++export FUNEOS_DATA_DIR=/var/lib/funeos/data
++export FUNEOS_FONTS=/opt/funeos/fonts
++export FUNEOS_FALLBACK_DIR=/opt/funeos/fallback
++[ -z "${FUNEOS_MOUNT:-}" ] || export FUNEOS_MOUNT_ROOT="$FUNEOS_MOUNT"
++exec /opt/funeos/bin/funeos
+diff --git a/build/rpi/files/funeos-touch-rotate b/build/rpi/files/funeos-touch-rotate
+new file mode 100755
+index 00000000..aeb7d2d8
+--- /dev/null
++++ b/build/rpi/files/funeos-touch-rotate
+@@ -0,0 +1,29 @@
++#!/bin/sh
++# funeos-touch-rotate 0|90|180|270
++# Rotate touchscreen input with a libinput calibration matrix (udev), to match
++# the panel rotation that funeos-session applies with wlr-randr. cage only
++# rotates touch itself when the touch device names its output, which most
++# HDMI/DSI panels do not, so the rotation is done here instead.
++set -eu
++rules=/etc/udev/rules.d/99-funeos-touch.rules
++case ${1:-} in
++    0) m="" ;;
++    90) m="0 -1 1 1 0 0" ;;
++    180) m="-1 0 1 0 -1 1" ;;
++    270) m="0 1 0 -1 0 1" ;;
++    *) echo "usage: funeos-touch-rotate 0|90|180|270" >&2; exit 2 ;;
++esac
++[ "$(id -u)" -eq 0 ] || { echo "funeos-touch-rotate: run with sudo" >&2; exit 1; }
++if [ -z "$m" ]; then
++    rm -f "$rules"
++else
++    umask 022
++    cat > "$rules.tmp" <<EOF
++# written by funeos-touch-rotate $1
++ACTION=="add|change", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", ENV{LIBINPUT_CALIBRATION_MATRIX}="$m"
++EOF
++    mv -f "$rules.tmp" "$rules"
++fi
++udevadm control --reload-rules
++udevadm trigger --subsystem-match=input --action=change
++echo "funeos-touch-rotate: touch rotation $1; restart funeOS with: sudo systemctl restart funeos"
+diff --git a/build/rpi/files/funeos.conf b/build/rpi/files/funeos.conf
+new file mode 100644
+index 00000000..f1f9d7d4
+--- /dev/null
++++ b/build/rpi/files/funeos.conf
+@@ -0,0 +1,22 @@
++# /etc/funeos/funeos.conf -- read by funeos.service (systemd EnvironmentFile).
++# After editing:  sudo systemctl restart funeos
++
++# Portrait rotation of the 1024x600 panel: 90 or 270. If the picture is upside
++# down, switch to the other value and run  sudo funeos-touch-rotate <same value>.
++FUNEOS_ROTATE=90
++
++# Wayland output to rotate (empty = first connected one, e.g. HDMI-A-1 or DSI-1).
++FUNEOS_OUTPUT=
++
++# ALSA card id of the DAC HAT (empty = detect Boss/Katana, see /proc/asound/cards).
++FUNEOS_CARD=
++
++# Hardware volume control base name (empty = "Digital" on PCM512x, else "Master").
++FUNEOS_VOLUME_CTL=
++
++# Music library folder.
++FUNEOS_LIBRARY=/var/lib/funeos/music
++
++# Set to the mount point when the library lives on a removable drive, so funeOS
++# notices it being unplugged (e.g. FUNEOS_MOUNT=/media/music). Leave empty otherwise.
++FUNEOS_MOUNT=
+diff --git a/build/rpi/files/funeos.service b/build/rpi/files/funeos.service
+new file mode 100644
+index 00000000..2c572b5c
+--- /dev/null
++++ b/build/rpi/files/funeos.service
+@@ -0,0 +1,58 @@
++[Unit]
++Description=funeOS music player (cage kiosk on tty7)
++Documentation=file:///opt/funeos/README.md
++After=systemd-user-sessions.service plymouth-quit-wait.service sound.target
++After=dbus.socket systemd-logind.service getty@tty7.service
++Wants=dbus.socket systemd-logind.service
++Conflicts=getty@tty7.service
++ConditionPathExists=/dev/tty0
++StartLimitIntervalSec=60
++StartLimitBurst=5
++
++[Service]
++Type=simple
++User=funeos
++PAMName=funeos-cage
++TTYPath=/dev/tty7
++TTYReset=yes
++TTYVHangup=yes
++TTYVTDisallocate=yes
++StandardInput=tty-fail
++StandardOutput=journal
++StandardError=journal
++UtmpIdentifier=tty7
++UtmpMode=user
++EnvironmentFile=/etc/funeos/funeos.conf
++Environment=XDG_SESSION_TYPE=wayland WLR_LIBINPUT_NO_DEVICES=1
++WorkingDirectory=/var/lib/funeos
++ExecStart=/usr/bin/cage -d -- /opt/funeos/bin/funeos-session
++Restart=always
++RestartSec=2
++# the audio engine may ask for real-time priority
++LimitRTPRIO=20
++
++# Sandboxing. funeOS is built without networking (FD_NET=0); it needs the GPU,
++# input and sound devices (granted by the logind seat), D-Bus and udev netlink,
++# and Bluetooth sockets for the BlueZ pairing pages.
++NoNewPrivileges=yes
++CapabilityBoundingSet=
++ProtectSystem=full
++ProtectHome=yes
++PrivateTmp=yes
++ReadWritePaths=/var/lib/funeos
++ProtectKernelTunables=yes
++ProtectKernelModules=yes
++ProtectKernelLogs=yes
++ProtectControlGroups=yes
++ProtectClock=yes
++ProtectHostname=yes
++RestrictNamespaces=yes
++RestrictSUIDSGID=yes
++LockPersonality=yes
++SystemCallArchitectures=native
++IPAddressDeny=any
++RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_BLUETOOTH
++UMask=0077
++
++[Install]
++WantedBy=multi-user.target
+diff --git a/build/rpi/files/pam-funeos-cage b/build/rpi/files/pam-funeos-cage
+new file mode 100644
+index 00000000..2de8cec4
+--- /dev/null
++++ b/build/rpi/files/pam-funeos-cage
+@@ -0,0 +1,7 @@
++# PAM stack for the funeOS cage session (opens a logind session on tty7 so
++# cage gets the seat's GPU and input devices). The funeos account is locked
++# and has no password; nothing here accepts interactive logins.
++auth     required pam_unix.so nullok
++account  required pam_unix.so
++session  required pam_unix.so
++session  required pam_systemd.so
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+new file mode 100755
+index 00000000..05d0ed56
+--- /dev/null
++++ b/build/rpi/install.sh
+@@ -0,0 +1,117 @@
++#!/usr/bin/env bash
++# Install the funeOS Pi build (staged by build-on-pi.sh) on Raspberry Pi OS Lite trixie.
++#
++#   sudo build/rpi/install.sh --dac boss|katana|none [--rotate 90|270] [--user NAME]
++#
++# What it changes (undo with build/rpi/uninstall.sh):
++#   apt packages   cage wlr-randr alsa-utils
++#   user           system user "funeos" (no password, no login shell)
++#   files          /opt/funeos, /etc/funeos/funeos.conf, /etc/pam.d/funeos-cage,
++#                  /etc/systemd/system/funeos.service, /usr/local/sbin/funeos-touch-rotate,
++#                  /etc/udev/rules.d/99-funeos-touch.rules
++#   data           /var/lib/funeos/{music,data}
++#   boot config    one marked block appended to config.txt (backup kept next to it)
++set -euo pipefail
++export LC_ALL=C
++
++here=$(cd "$(dirname "$0")" && pwd)
++stage=$here/stage
++files=$here/files
++dac='' rotate=90 who=${SUDO_USER:-}
++
++die() { echo "install: $*" >&2; exit 1; }
++usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
++
++while (($#)); do
++    case $1 in
++        --dac) dac=${2:-}; shift 2 ;;
++        --rotate) rotate=${2:-}; shift 2 ;;
++        --user) who=${2:-}; shift 2 ;;
++        -h | --help) usage ;;
++        *) die "unknown option $1 (see --help)" ;;
++    esac
++done
++case $dac in
++    boss) overlay=allo-boss-dac-pcm512x-audio ;;
++    katana) overlay=allo-katana-dac-audio ;;
++    none) overlay= ;;
++    *) die "--dac must be boss, katana or none" ;;
++esac
++case $rotate in 90 | 270) ;; *) die "--rotate must be 90 or 270" ;; esac
++[[ -z $who || $who =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "--user $who is not a valid user name"
++[[ $EUID -eq 0 ]] || die "run with sudo"
++[[ $(uname -m) == aarch64 ]] || die "this is for 64-bit Raspberry Pi OS (aarch64)"
++[[ -x $stage/bin/funeos ]] || die "no $stage/bin/funeos; run build/rpi/build-on-pi.sh first"
++file "$stage/bin/funeos" | grep -q "ARM aarch64" || die "$stage/bin/funeos is not an aarch64 binary"
++
++echo "install: packages"
++apt-get update
++DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cage wlr-randr alsa-utils
++
++echo "install: user funeos"
++if ! id funeos >/dev/null 2>&1; then
++    adduser --system --group --home /var/lib/funeos --shell /usr/sbin/nologin --disabled-password funeos
++fi
++for g in audio video render input bluetooth; do
++    getent group "$g" >/dev/null && usermod -aG "$g" funeos
++done
++# let the person who installed it copy music in (takes effect at their next login)
++if [[ -n $who ]] && id "$who" >/dev/null 2>&1 && [[ $who != root ]]; then
++    usermod -aG funeos "$who"
++fi
++
++echo "install: files"
++systemctl stop funeos.service 2>/dev/null || true
++install -d -m 0755 /opt/funeos /opt/funeos/bin
++install -m 0755 "$stage/bin/funeos" "$stage/bin/funeos-ctl" /opt/funeos/bin/
++install -m 0755 "$files/funeos-session" /opt/funeos/bin/
++for d in fonts fallback licenses; do
++    rm -rf "/opt/funeos/$d"
++    [[ -d $stage/$d ]] && cp -r "$stage/$d" "/opt/funeos/$d"
++done
++chown -R root:root /opt/funeos
++find /opt/funeos -type d -exec chmod 0755 {} +
++find /opt/funeos -type f ! -path '/opt/funeos/bin/*' -exec chmod 0644 {} +
++install -m 0644 "$here/README.md" /opt/funeos/README.md
++install -m 0644 "$stage/VERSION" /opt/funeos/VERSION
++install -m 0755 "$files/funeos-touch-rotate" /usr/local/sbin/funeos-touch-rotate
++install -m 0644 "$files/pam-funeos-cage" /etc/pam.d/funeos-cage
++install -m 0644 "$files/funeos.service" /etc/systemd/system/funeos.service
++install -d -m 0755 /etc/funeos
++if [[ ! -f /etc/funeos/funeos.conf ]]; then
++    sed "s/^FUNEOS_ROTATE=.*/FUNEOS_ROTATE=$rotate/" "$files/funeos.conf" > /etc/funeos/funeos.conf
++    chmod 0644 /etc/funeos/funeos.conf
++else
++    echo "install: keeping the existing /etc/funeos/funeos.conf"
++fi
++install -d -o funeos -g funeos -m 0750 /var/lib/funeos
++install -d -o funeos -g funeos -m 2770 /var/lib/funeos/music
++install -d -o funeos -g funeos -m 0700 /var/lib/funeos/data
++
++echo "install: touch rotation $rotate"
++/usr/local/sbin/funeos-touch-rotate "$rotate" >/dev/null
++
++echo "install: boot config"
++cfg=/boot/firmware/config.txt
++[[ -f $cfg ]] || cfg=/boot/config.txt
++[[ -f $cfg ]] || die "no config.txt in /boot/firmware or /boot"
++begin='# >>> funeOS (build/rpi/install.sh) >>>' end='# <<< funeOS <<<'
++other=$(awk -v b="$begin" -v e="$end" '$0 == b {s = 1} !s && /^[[:space:]]*dtoverlay=(hifiberry|iqaudio|allo|rpi-dac|justboom)/ {print} $0 == e {s = 0}' "$cfg")
++[[ -z $other ]] || echo "install: warning: $cfg already loads an audio overlay outside the funeOS block: $other"
++cp -p "$cfg" "$cfg.funeos-bak-$(date +%Y%m%d%H%M%S)"
++{
++    awk -v b="$begin" -v e="$end" '$0 == b {s = 1} !s {print} $0 == e {s = 0}' "$cfg"
++    echo "$begin"
++    echo "[all]"
++    if [[ -n $overlay ]]; then
++        echo "dtparam=audio=off"
++        echo "dtoverlay=$overlay"
++    fi
++    echo "$end"
++} > "$cfg.funeos-new"
++mv -f "$cfg.funeos-new" "$cfg"
++
++systemctl daemon-reload
++systemctl enable funeos.service >/dev/null
++echo "install: done ($(cat /opt/funeos/VERSION))."
++echo "install: copy music into /var/lib/funeos/music, then reboot: sudo reboot"
+diff --git a/build/rpi/uninstall.sh b/build/rpi/uninstall.sh
+new file mode 100755
+index 00000000..c82400ad
+--- /dev/null
++++ b/build/rpi/uninstall.sh
+@@ -0,0 +1,31 @@
++#!/usr/bin/env bash
++# Remove the funeOS Pi install.  sudo build/rpi/uninstall.sh [--purge]
++# --purge also deletes /var/lib/funeos (your music folder and funeOS data) and the funeos user.
++set -euo pipefail
++purge=0
++[[ ${1:-} != --purge ]] || purge=1
++[[ $EUID -eq 0 ]] || { echo "uninstall: run with sudo" >&2; exit 1; }
++
++systemctl disable --now funeos.service 2>/dev/null || true
++rm -f /etc/systemd/system/funeos.service /etc/pam.d/funeos-cage /usr/local/sbin/funeos-touch-rotate
++rm -f /etc/udev/rules.d/99-funeos-touch.rules
++udevadm control --reload-rules || true
++rm -rf /opt/funeos /etc/funeos
++systemctl daemon-reload
++
++cfg=/boot/firmware/config.txt
++[[ -f $cfg ]] || cfg=/boot/config.txt
++if [[ -f $cfg ]] && grep -qxF '# >>> funeOS (build/rpi/install.sh) >>>' "$cfg"; then
++    cp -p "$cfg" "$cfg.funeos-bak-$(date +%Y%m%d%H%M%S)"
++    awk '$0 == "# >>> funeOS (build/rpi/install.sh) >>>" {s = 1} !s {print} $0 == "# <<< funeOS <<<" {s = 0}' "$cfg" > "$cfg.funeos-new"
++    mv -f "$cfg.funeos-new" "$cfg"
++fi
++
++if ((purge)); then
++    rm -rf /var/lib/funeos
++    id funeos >/dev/null 2>&1 && deluser --system funeos >/dev/null || true
++    echo "uninstall: removed funeOS, its data and the funeos user"
++else
++    echo "uninstall: removed funeOS; kept /var/lib/funeos (music and data) and the funeos user"
++fi
++echo "uninstall: apt packages cage, wlr-randr and alsa-utils were left installed"
+-- 
+2.43.0
+

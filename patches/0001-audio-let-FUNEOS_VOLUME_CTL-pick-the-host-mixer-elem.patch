@@ -1,0 +1,56 @@
+From ee24f6200546471f830a2473795b60fcb51f8cf5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 09:46:44 -0600
+Subject: [PATCH 1/7] audio: let FUNEOS_VOLUME_CTL pick the host mixer element
+
+PCM512x HATs (Allo Boss) expose "Digital Playback Volume", not "Master".
+The name is validated (letters, digits, spaces, <= 40 bytes); default stays Master.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01A87sfZ2f4qQoPSP2gEGNAP
+---
+ player/audio/src/alsalib.cpp | 18 +++++++++++++++++-
+ 1 file changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/player/audio/src/alsalib.cpp b/player/audio/src/alsalib.cpp
+index 045b2388..7b3812b4 100644
+--- a/player/audio/src/alsalib.cpp
++++ b/player/audio/src/alsalib.cpp
+@@ -2,7 +2,11 @@
+ 
+ #ifdef FD_ALSALIB
+ #include <algorithm>
++#include <cctype>
+ #include <cerrno>
++#include <cstdlib>
++#include <cstring>
++#include <string>
+ 
+ #include <alsa/asoundlib.h>
+ 
+@@ -119,9 +123,21 @@ int ctl_open(void** out, const char* name)
+     }
+     snd_ctl_elem_id_malloc(&c->vol);
+     snd_ctl_elem_id_malloc(&c->sw);
++    // FUNEOS_VOLUME_CTL names the mixer element base ("Digital" on a PCM512x HAT);
++    // only letters, digits and spaces, at most 40 bytes, else "Master".
++    std::string base = "Master";
++    if (const char* e = getenv("FUNEOS_VOLUME_CTL")) {
++        size_t n = strnlen(e, 41);
++        bool ok = n > 0 && n <= 40;
++        for (size_t i = 0; ok && i < n; i++)
++            ok = isalnum((unsigned char)e[i]) || e[i] == ' ';
++        if (ok)
++            base.assign(e, n);
++    }
++    const std::string vol_name = base + " Playback Volume", sw_name = base + " Playback Switch";
+     for (snd_ctl_elem_id_t* id : {c->vol, c->sw}) {
+         snd_ctl_elem_id_set_interface(id, SND_CTL_ELEM_IFACE_MIXER);
+-        snd_ctl_elem_id_set_name(id, id == c->vol ? "Master Playback Volume" : "Master Playback Switch");
++        snd_ctl_elem_id_set_name(id, id == c->vol ? vol_name.c_str() : sw_name.c_str());
+     }
+     snd_ctl_subscribe_events(c->ctl, 1);
+     *out = c;
+-- 
+2.43.0
+
