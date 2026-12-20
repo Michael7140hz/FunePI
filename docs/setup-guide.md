@@ -15,7 +15,7 @@ This guide is part of [FunePI](https://github.com/Michael7140hz/FunePI), a Raspb
 | Touchscreen | 1024×600 HDMI or DSI panel; HDMI panels also need their USB cable for touch |
 | Network | Wi-Fi or Ethernet, only for setup |
 | A computer with an SD card reader | Windows, macOS or Linux |
-| `funeos-rpi-prebuilt.tar.gz` | The funeOS package, from the [FunePI Releases](https://github.com/Michael7140hz/FunePI/releases) page |
+| `funeos-rpi-prebuilt.tar.gz` | The funeOS package, in the FunePI repo's `release` folder ([direct download](https://github.com/Michael7140hz/FunePI/raw/main/release/funeos-rpi-prebuilt.tar.gz)) |
 | Raspberry Pi Imager | Free, from [raspberrypi.com/software](https://www.raspberrypi.com/software/) |
 
 ## Step 1: Flash Raspberry Pi OS Lite to the SD card

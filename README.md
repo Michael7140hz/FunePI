@@ -10,7 +10,7 @@ This project is not made or supported by the funeOS developer. It is a set of pa
 
 ## Install
 
-Follow the **[SD card setup guide](docs/setup-guide.md)**. In short: flash Raspberry Pi OS Lite (64-bit, trixie) with Raspberry Pi Imager, copy `funeos-rpi-prebuilt.tar.gz` from [Releases](https://github.com/Michael7140hz/FunePI/releases) to the Pi, and run `sudo ./install.sh --dac boss` (or `--dac katana`).
+Follow the **[SD card setup guide](docs/setup-guide.md)**. In short: flash Raspberry Pi OS Lite (64-bit, trixie) with Raspberry Pi Imager, copy [`release/funeos-rpi-prebuilt.tar.gz`](https://github.com/Michael7140hz/FunePI/raw/main/release/funeos-rpi-prebuilt.tar.gz) to the Pi, and run `sudo ./install.sh --dac boss` (or `--dac katana`).
 
 ## Hardware
 
@@ -30,6 +30,7 @@ At boot, systemd starts `cage` (a minimal Wayland compositor for one app) as a l
 | Path | Contents |
 | --- | --- |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
+| `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
 | `patches/` | 7 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, and `build/rpi/` (build, install and uninstall scripts) |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 

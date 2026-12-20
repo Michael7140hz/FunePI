@@ -1,3 +1,4 @@
 *.tar.gz
 stage/
 build.log
+!release/funeos-rpi-prebuilt.tar.gz
