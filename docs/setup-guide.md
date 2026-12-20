@@ -119,7 +119,7 @@ These checks need the real panel and DAC. Settings live in `/etc/funeos/funeos.c
 | `funeos.local` not found | Use the Pi's IP address from your router instead |
 | Need to leave the kiosk | Over SSH, `sudo systemctl stop funeos`; start it again with `sudo systemctl start funeos`. Ctrl+Alt+F1 is turned off on purpose |
 
-When reporting a problem at [FunePI issues](https://github.com/Michael7140hz/FunePI/issues), include the output of `journalctl -u funeos -b`.
+FunePI is still under development, so your mileage may vary with your panel and DAC. If something goes wrong, the output of `journalctl -u funeos -b` is the best place to start looking.
 
 ## Updating
 

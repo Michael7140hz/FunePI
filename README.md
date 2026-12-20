@@ -4,6 +4,8 @@ An unofficial port of [funeOS](https://github.com/seilent/funeos), the Zune HD-s
 
 This project is not made or supported by the funeOS developer. It is a set of patches against funeOS plus a Pi installer.
 
+> **Status: still under development.** It builds and runs in testing, but it has not been tried on every panel and DAC combination yet, so your mileage may vary. See [CHANGELOG.md](CHANGELOG.md) for what has changed.
+
 ![funeOS rendered at 600×1024](docs/screens.png)
 
 *Screens rendered from the Pi build at 600×1024: home, albums, artist, album, now playing, settings. Album art is test fixtures.*
@@ -23,15 +25,16 @@ Follow the **[SD card setup guide](docs/setup-guide.md)**. In short: flash Raspb
 
 ## How it works
 
-At boot, systemd starts `cage` (a minimal Wayland compositor for one app) as a locked `funeos` user. A launcher turns the panel to portrait with `wlr-randr`, finds the DAC, and starts funeOS. Audio goes straight to the DAC through ALSA, passing through unaltered when the DAC supports the track's format, and volume uses the DAC's hardware control. funeOS is built without networking, and the service is sandboxed with no IP access.
+At boot, systemd starts `cage` (a minimal Wayland compositor for one app) as a locked `funeos` user. A launcher turns the panel to portrait with `wlr-randr`, finds the DAC, and starts funeOS. Audio goes straight to the DAC through ALSA, passing through unaltered when the DAC supports the track's format, and volume uses the DAC's hardware control. It is touch-first: funeOS only takes touch input, and the installer hides the compositor's mouse pointer so nothing but the player is ever on screen. funeOS is built without networking, and the service is sandboxed with no IP access.
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
+| `CHANGELOG.md` | What changed in each release |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
 | `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
-| `patches/` | 7 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, and `build/rpi/` (build, install and uninstall scripts) |
+| `patches/` | 8 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), and the touch-only cursor fix |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 
 ## Build from source
@@ -62,10 +65,6 @@ The patches apply to the commit above. funeOS moves quickly, so newer commits ma
 ## Credits
 
 The Zune HD-style interface, and all of the player itself, comes from **[funeOS](https://github.com/seilent/funeos)** by seilent, the source and inspiration for this project. FunePI only adds the Raspberry Pi board support, build scripts and installer on top of it. If you like the player, star and support the original project.
-
-## Issues
-
-Report Pi-specific problems at [FunePI issues](https://github.com/Michael7140hz/FunePI/issues). Problems with the player itself that also happen on funeOS's own devices belong at [funeOS](https://github.com/seilent/funeos).
 
 ## License
 

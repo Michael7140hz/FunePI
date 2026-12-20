@@ -1,0 +1,79 @@
+From e0e8e8caa1a812855a944bbb6ff7f30463de5921 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 13:22:10 -0600
+Subject: [PATCH 8/8] build/rpi: touch only, hide cage's pointer with a blank
+ cursor theme
+
+---
+ build/rpi/README.md            |  3 +++
+ build/rpi/files/funeos.service |  2 ++
+ build/rpi/install.sh           | 26 ++++++++++++++++++++++++++
+ 3 files changed, 31 insertions(+)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index 024ffad7..d49d7de8 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -23,6 +23,9 @@ boot → systemd: funeos.service (user "funeos", tty7, logind session)
+ * **Display**: funeOS renders a 600×1024 window. `wlr-randr --transform 90|270` turns
+   the 1024×600 panel to match. Touch is rotated by a udev libinput calibration matrix
+   (`funeos-touch-rotate`).
++* **Touch only**: funeOS takes touch (and an optional keyboard) and ignores mice. The
++  installer gives cage a cursor theme of transparent pixels, so no pointer is ever drawn,
++  even if a mouse is plugged in.
+ * **Audio**: funeOS opens the ALSA device `funeos`, a `plug` on `hw:<DAC>`. When the
+   DAC supports the track's sample format and rate, samples pass through unchanged.
+   Volume uses the DAC's own hardware control (`Digital` on the Boss, `Master` on the Katana).
+diff --git a/build/rpi/files/funeos.service b/build/rpi/files/funeos.service
+index 2c572b5c..00d19d38 100644
+--- a/build/rpi/files/funeos.service
++++ b/build/rpi/files/funeos.service
+@@ -24,6 +24,8 @@ UtmpIdentifier=tty7
+ UtmpMode=user
+ EnvironmentFile=/etc/funeos/funeos.conf
+ Environment=XDG_SESSION_TYPE=wayland WLR_LIBINPUT_NO_DEVICES=1
++# touch first: a cursor theme of transparent pixels, so no pointer is ever drawn (install.sh writes it)
++Environment=XCURSOR_PATH=/opt/funeos/share/icons XCURSOR_THEME=funeos-blank XCURSOR_SIZE=24
+ WorkingDirectory=/var/lib/funeos
+ ExecStart=/usr/bin/cage -d -- /opt/funeos/bin/funeos-session
+ Restart=always
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index 749d7a5f..373a2e9a 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -72,6 +72,32 @@ for d in fonts fallback licenses; do
+     rm -rf "/opt/funeos/$d"
+     [[ -d $stage/$d ]] && cp -r "$stage/$d" "/opt/funeos/$d"
+ done
++# Touch first: cage draws a pointer from the cursor theme even on a touch-only
++# panel. Give it a theme whose every cursor is one transparent pixel (Xcursor
++# format, written here so no binary ships in the package). The unit points
++# XCURSOR_PATH/XCURSOR_THEME at it.
++le32() {
++    local v=$1 i
++    for i in 0 1 2 3; do printf '%b' "\\$(printf %03o $(((v >> (8 * i)) & 255)))"; done
++}
++blank_cursor() {
++    printf 'Xcur'
++    le32 16; le32 65536; le32 1                        # header: size, version, 1 toc entry
++    le32 4294770690; le32 24; le32 28                  # toc: image chunk, nominal 24, at byte 28
++    le32 36; le32 4294770690; le32 24; le32 1          # chunk header: size, type, nominal, version
++    le32 1; le32 1; le32 0; le32 0; le32 0             # 1x1, hotspot 0,0, no delay
++    le32 0                                             # one fully transparent pixel
++}
++cur=/opt/funeos/share/icons/funeos-blank
++rm -rf /opt/funeos/share
++install -d -m 0755 "$cur/cursors"
++blank_cursor > "$cur/cursors/default"
++for n in left_ptr arrow pointer hand1 hand2 text xterm grab grabbing move crosshair wait watch progress \
++    not-allowed all-scroll col-resize row-resize ew-resize ns-resize nesw-resize nwse-resize; do
++    ln -sfn default "$cur/cursors/$n"
++done
++ln -sfn funeos-blank /opt/funeos/share/icons/default   # also when cage asks for the default theme
++printf '[Icon Theme]\nName=funeos-blank\nComment=No visible pointer: funeOS is touch-only\n' > "$cur/index.theme"
+ chown -R root:root /opt/funeos
+ find /opt/funeos -type d -exec chmod 0755 {} +
+ find /opt/funeos -type f ! -path '/opt/funeos/bin/*' -exec chmod 0644 {} +
+-- 
+2.43.0
+
