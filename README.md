@@ -1,4 +1,4 @@
-# funeOS for Raspberry Pi
+# FunePI: funeOS for Raspberry Pi
 
 An unofficial port of [funeOS](https://github.com/seilent/funeos), the Zune HD-style music player firmware, to a Raspberry Pi 4 or 5 built as a desktop player: a 1024×600 touchscreen turned to portrait and an Allo Boss or Katana DAC HAT.
 
@@ -10,7 +10,7 @@ This project is not made or supported by the funeOS developer. It is a set of pa
 
 ## Install
 
-Follow the **[SD card setup guide](docs/setup-guide.md)**. In short: flash Raspberry Pi OS Lite (64-bit, trixie) with Raspberry Pi Imager, copy `funeos-rpi-prebuilt.tar.gz` from [Releases](../../releases) to the Pi, and run `sudo ./install.sh --dac boss` (or `--dac katana`).
+Follow the **[SD card setup guide](docs/setup-guide.md)**. In short: flash Raspberry Pi OS Lite (64-bit, trixie) with Raspberry Pi Imager, copy `funeos-rpi-prebuilt.tar.gz` from [Releases](https://github.com/Michael7140hz/FunePI/releases) to the Pi, and run `sudo ./install.sh --dac boss` (or `--dac katana`).
 
 ## Hardware
 
@@ -39,10 +39,11 @@ On a Pi running 64-bit Pi OS trixie (4 GB RAM or more recommended):
 
 ```sh
 sudo apt install -y git
+git clone https://github.com/Michael7140hz/FunePI.git
 git clone https://github.com/seilent/funeos.git
 cd funeos
 git checkout 229b8817
-git am /path/to/this-repo/patches/*.patch
+git am ../FunePI/patches/*.patch
 build/rpi/build-on-pi.sh
 sudo build/rpi/install.sh --dac boss
 ```
@@ -56,6 +57,14 @@ The patches apply to the commit above. funeOS moves quickly, so newer commits ma
 - funeOS runs as an unprivileged account with no password or login shell, under systemd sandboxing: no new privileges, no capabilities, read-only system directories, no IP sockets, and write access only to `/var/lib/funeos`.
 - funeOS parses every audio file and image in the library, so add only files you trust.
 - Keep the OS patched with `sudo apt full-upgrade`. The decoders and fonts inside funeOS are pinned and change only when you rebuild. funeOS currently pins Mbed TLS 3.6.7; 3.6.8 has fixes, but this build only uses it to verify signatures.
+
+## Credits
+
+The Zune HD-style interface, and all of the player itself, comes from **[funeOS](https://github.com/seilent/funeos)** by seilent, the source and inspiration for this project. FunePI only adds the Raspberry Pi board support, build scripts and installer on top of it. If you like the player, star and support the original project.
+
+## Issues
+
+Report Pi-specific problems at [FunePI issues](https://github.com/Michael7140hz/FunePI/issues). Problems with the player itself that also happen on funeOS's own devices belong at [funeOS](https://github.com/seilent/funeos).
 
 ## License
 

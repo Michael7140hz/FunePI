@@ -2,6 +2,8 @@
 
 There is no single funeOS image to flash. You flash standard Raspberry Pi OS Lite, then install the funeOS package on top, which takes about 15 minutes in total.
 
+This guide is part of [FunePI](https://github.com/Michael7140hz/FunePI), a Raspberry Pi port of [funeOS](https://github.com/seilent/funeos) by seilent, which created the Zune HD-style player.
+
 ## What you need
 
 | Item | Notes |
@@ -13,7 +15,7 @@ There is no single funeOS image to flash. You flash standard Raspberry Pi OS Lit
 | Touchscreen | 1024×600 HDMI or DSI panel; HDMI panels also need their USB cable for touch |
 | Network | Wi-Fi or Ethernet, only for setup |
 | A computer with an SD card reader | Windows, macOS or Linux |
-| `funeos-rpi-prebuilt.tar.gz` | The funeOS package, from this repo's [Releases](../../../releases) |
+| `funeos-rpi-prebuilt.tar.gz` | The funeOS package, from the [FunePI Releases](https://github.com/Michael7140hz/FunePI/releases) page |
 | Raspberry Pi Imager | Free, from [raspberrypi.com/software](https://www.raspberrypi.com/software/) |
 
 ## Step 1: Flash Raspberry Pi OS Lite to the SD card
@@ -117,7 +119,7 @@ These checks need the real panel and DAC. Settings live in `/etc/funeos/funeos.c
 | `funeos.local` not found | Use the Pi's IP address from your router instead |
 | Need to leave the kiosk | Over SSH, `sudo systemctl stop funeos`; start it again with `sudo systemctl start funeos`. Ctrl+Alt+F1 is turned off on purpose |
 
-When reporting a problem, include the output of `journalctl -u funeos -b`.
+When reporting a problem at [FunePI issues](https://github.com/Michael7140hz/FunePI/issues), include the output of `journalctl -u funeos -b`.
 
 ## Updating
 
