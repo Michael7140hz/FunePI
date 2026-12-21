@@ -1,0 +1,38 @@
+From 12ae9c8ac8c7cbc9a3c610df32e89fb0b769054a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 11:46:27 -0600
+Subject: [PATCH 19/21] rpi: start Bluetooth in transmitter (headphones) mode
+
+The device default role is receiver (the player as a speaker for a phone). On FunePI a
+connected headset then stays silent, so each start sets the headphones role; the
+bluetooth page can still switch to receiver until the next start.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ player/app/main.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/player/app/main.cpp b/player/app/main.cpp
+index d6e08fd0..3273e4ba 100644
+--- a/player/app/main.cpp
++++ b/player/app/main.cpp
+@@ -14865,6 +14865,16 @@ int main(int argc, char** argv)
+     // full device stack (pairing, power, A2DP out) works instead of the read-mostly hosted mode.
+     bool bt_system = bt_hosted && env("FUNEOS_BT_SYSTEM", "0") == "1";
+     set_bt_system(bt_system);
++    if (bt_system && prefs.get().bt_role != BtRole::Headphones) {
++        // FunePI is a desktop player: it sends music to headphones and speakers. The device
++        // default (receiver, the player as a speaker for a phone) would leave a connected
++        // headset silent, so each start is in transmitter mode; the bluetooth page can still
++        // switch to receiver until the next start.
++        Prefs p = prefs.get();
++        p.bt_role = BtRole::Headphones;
++        prefs.fit(p);
++        log_info("funeos: bluetooth role headphones (FunePI start)\n");
++    }
+     if (((board::kBtCleared || board::kCompanionCleared) && sys_on) || bt_hosted) {
+         bo.safe = safe;
+         bo.con_seq = sig::running_seq();
+-- 
+2.43.0
+

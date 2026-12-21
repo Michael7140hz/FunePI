@@ -1,0 +1,83 @@
+From 10a2c3836c1c86603aab8e44d36845075c4990a6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 12:23:42 -0600
+Subject: [PATCH 20/21] rpi: route audio to Bluetooth (RouteSink over the
+ PipeWire output); log switch
+
+The pb-family engine plays straight into the named PipeWire sink, with no RouteSink,
+so BtLink::route() had nothing to switch and a connected headset stayed silent. On
+rpi the engine now plays into a RouteSink between that sink and the Bluetooth pipe,
+as the players do between their DAC and the pipe.
+funeos.conf gets FUNEOS_LOG_INFO (0) for troubleshooting.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/README.md         | 4 ++++
+ build/rpi/files/funeos.conf | 4 ++++
+ build/rpi/install.sh        | 2 ++
+ player/app/main.cpp         | 8 ++++++++
+ 4 files changed, 18 insertions(+)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index 9ed71f58..d2e32072 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -208,6 +208,10 @@ The web panel's player section and setup change these for you. By hand: edit
+   the radio is off: look for `dtoverlay=disable-bt` in `/boot/firmware/config.txt` and
+   check that `ls /sys/class/bluetooth` lists `hci0`. To pair from a shell instead:
+   `sudo env DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/funeos-bt/bus /usr/libexec/funeos-bt/bluetoothctl`.
++* **More detail**: set `FUNEOS_LOG_INFO=1` in `/etc/funeos/funeos.conf` and
++  `sudo systemctl restart funeos`; funeOS then logs its Bluetooth role, routing and output
++  decisions, read with `journalctl -b _UID=$(id -u funeos) | grep -i bluetooth`. Set it
++  back to `0` afterwards.
+ * **Leave the kiosk**: over SSH, `sudo systemctl stop funeos`. VT switching (Ctrl+Alt+F1) is off by design.
+ 
+ ## Uninstall
+diff --git a/build/rpi/files/funeos.conf b/build/rpi/files/funeos.conf
+index 94e66497..c1805b74 100644
+--- a/build/rpi/files/funeos.conf
++++ b/build/rpi/files/funeos.conf
+@@ -24,3 +24,7 @@ FUNEOS_LIBRARY=/var/lib/funeos/music
+ # Set to the mount point when the library lives on a removable drive, so funeOS
+ # notices it being unplugged (e.g. FUNEOS_MOUNT=/media/music). Leave empty otherwise.
+ FUNEOS_MOUNT=
++
++# Troubleshooting: 1 writes funeOS's detailed log (Bluetooth role, routing, output) to the
++# journal; read it with  journalctl -b _UID=$(id -u funeos)
++FUNEOS_LOG_INFO=0
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index de30db4a..1b350c6a 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -138,6 +138,8 @@ else
+     fi
+     grep -q '^FUNEOS_TOUCH_ROTATE=' /etc/funeos/funeos.conf ||
+         printf '\n# Touch rotation if it differs from the screen: 0, 90, 180 or 270 (empty = same as FUNEOS_ROTATE).\nFUNEOS_TOUCH_ROTATE=\n' >> /etc/funeos/funeos.conf
++    grep -q '^FUNEOS_LOG_INFO=' /etc/funeos/funeos.conf ||
++        printf '\n# Troubleshooting: 1 writes the detailed funeOS log to the journal (see README, Troubleshooting).\nFUNEOS_LOG_INFO=0\n' >> /etc/funeos/funeos.conf
+ fi
+ install -d -o funeos -g funeos -m 0750 /var/lib/funeos
+ # a music drive mounted here (set up in the web panel) keeps its own ownership
+diff --git a/player/app/main.cpp b/player/app/main.cpp
+index 3273e4ba..529c8dcc 100644
+--- a/player/app/main.cpp
++++ b/player/app/main.cpp
+@@ -14702,7 +14702,15 @@ int main(int argc, char** argv)
+ #if defined(FD_ALSA) && defined(FD_BOARD_PB)
+     if (env("FUNEOS_NO_AUDIO", "0") == "0" && access((paths().dev + "/noaudio").c_str(), F_OK) != 0) {
+         named = std::make_unique<fa::NamedSink>(board::kPcmName, &fa::kAlsaLibPcm);
++#ifdef FD_BOARD_RPI
++        // FunePI runs the full Bluetooth stack: route between the PipeWire output (the DAC)
++        // and the Bluetooth pipe, as the players do between their DAC and the pipe. Without
++        // this RouteSink the link has nothing to switch, and a headset stays silent.
++        route = std::make_unique<fa::RouteSink>(named.get(), &bt_pipe);
++        engine = fa::board_engine(route.get(), nullptr);
++#else
+         engine = fa::board_engine(named.get(), nullptr);
++#endif
+         if (engine)
+             engine->defer_start();
+         else
+-- 
+2.43.0
+

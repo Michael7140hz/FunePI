@@ -2,6 +2,24 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.4.4 (2026-12-21)
+
+### Changed
+- When Bluetooth headphones or a speaker drop out mid-song, the song now carries on through the DAC after a 2 second wait (in case they come straight back), at a safe volume. Before, funeOS paused the song the way a handheld does, and the play button could stay out of step until it was paused and played again.
+
+## 0.4.3 (2026-12-21)
+
+### Fixed
+- Bluetooth headphones and speakers connected but stayed silent. funeOS's desktop build sends audio straight to the sound server and has no switch between the DAC and Bluetooth (its players have one), so the Bluetooth link had nothing to move. The Pi build now has that switch: music goes to the headset while it's connected and back to the DAC when it disconnects.
+
+### Added
+- `FUNEOS_LOG_INFO` in `/etc/funeos/funeos.conf`: set it to 1 and restart the player for funeOS's detailed log (Bluetooth role, routing and output) in the journal.
+
+## 0.4.2 (2026-12-21)
+
+### Fixed
+- Connected Bluetooth headphones still got no sound. funeOS's Bluetooth starts in receiver mode by default (the player as a speaker a phone streams to), where a headset can connect but nothing is sent to it. FunePI now starts in transmitter mode, which sends music out to headphones and speakers. Receiver mode is still on the bluetooth page until the next start.
+
 ## 0.4.1 (2026-12-21)
 
 ### Fixed

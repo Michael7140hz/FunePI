@@ -1,0 +1,47 @@
+From 97efb2fa53ab02021018a307dce69219f5e7774d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 12:48:01 -0600
+Subject: [PATCH 21/21] rpi: keep playing through the DAC when the headset
+ drops
+
+After the 2 s reattach hold, route_back() pauses the player, as a handheld does when
+headphones go. On FunePI the song now carries on through the DAC (at the safe level
+route() sets), the way the wired-in-the-hold path already does.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ player/bt/link.cpp | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/player/bt/link.cpp b/player/bt/link.cpp
+index 49561d51..28b5603d 100644
+--- a/player/bt/link.cpp
++++ b/player/bt/link.cpp
+@@ -192,7 +192,14 @@ void BtLink::route_back(int64_t now, const char* why, bool quiet)
+     src_path_.clear();
+     full_range();
+     bool live = engine_ && engine_->live_owner() && !(player_ && player_->playing());
+-    if (player_ && !quiet)
++#ifdef FD_BOARD_RPI
++    // FunePI is a desktop player: when the headset goes, the song carries on through the DAC
++    // (at the safe level route() sets) instead of pausing as a handheld does.
++    bool carry = player_ && player_->playing();
++#else
++    bool carry = false;
++#endif
++    if (player_ && !quiet && !carry)
+         player_->pause();
+     route(false, now, why);
+     held_ = false;
+@@ -204,7 +211,7 @@ void BtLink::route_back(int64_t now, const char* why, bool quiet)
+     if (pipe_)
+         pipe_->detach();
+     if (!quiet)
+-        printf("funeos: bluetooth sink lost, output back to headphones\n");
++        printf("funeos: bluetooth sink lost, output back to headphones%s\n", carry ? ", still playing" : "");
+ }
+ 
+ void BtLink::end_live(bool pause_phone, const char* why, int64_t now, bool reopen, bool loud)
+-- 
+2.43.0
+
