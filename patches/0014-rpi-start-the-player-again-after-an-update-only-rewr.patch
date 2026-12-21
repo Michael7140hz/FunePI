@@ -1,0 +1,86 @@
+From 27e9f8afb554c2366d10342a21664cce64ab16ed Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 10:23:26 -0600
+Subject: [PATCH 14/14] rpi: start the player again after an update; only
+ rewrite config.txt when it changes
+
+---
+ build/rpi/admin/cockpit/funepi/funepi.js |  3 ++-
+ build/rpi/install.sh                     | 26 +++++++++++++++++++++---
+ 2 files changed, 25 insertions(+), 4 deletions(-)
+
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.js b/build/rpi/admin/cockpit/funepi/funepi.js
+index d70e63bc..36f55f6b 100644
+--- a/build/rpi/admin/cockpit/funepi/funepi.js
++++ b/build/rpi/admin/cockpit/funepi/funepi.js
+@@ -584,7 +584,8 @@ function initUpdates() {
+             await run(["funeos-update", pendingPackage, sha], { root: true });
+             setStatus($("funeos-status"), "checksum verified, installing…");
+             const ok = await followJob("funepi-funeos-update", $("job-log"));
+-            setStatus($("funeos-status"), ok ? "installed" : "the install failed: see the log below", ok ? "ok" : "bad");
++            setStatus($("funeos-status"), ok ? "installed, player restarted" : "the install failed: see the log below", ok ? "ok" : "bad");
++            if (ok) loadUpdates().catch(() => {});
+             pendingPackage = null;
+         } catch (err) {
+             setStatus($("funeos-status"), err.message, "bad");
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index e896bd61..21627fa9 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -74,6 +74,10 @@ if [[ -n $who ]] && id "$who" >/dev/null 2>&1 && [[ $who != root ]]; then
+ fi
+ 
+ echo "install: files"
++# An update (from the web panel or by hand) starts the player again at the end;
++# a first install leaves that to the reboot.
++was_running=0
++case $(systemctl is-active funeos.service 2>/dev/null) in active | activating | reloading) was_running=1 ;; esac
+ systemctl stop funeos.service 2>/dev/null || true
+ install -d -m 0755 /opt/funeos /opt/funeos/bin
+ install -m 0755 "$stage/bin/funeos" "$stage/bin/funeos-ctl" /opt/funeos/bin/
+@@ -147,7 +151,6 @@ cfg=/boot/firmware/config.txt
+ begin='# >>> funeOS (build/rpi/install.sh) >>>' end='# <<< funeOS <<<'
+ other=$(awk -v b="$begin" -v e="$end" '$0 == b {s = 1} !s && /^[[:space:]]*dtoverlay=(hifiberry|iqaudio|allo|rpi-dac|justboom)/ {print} $0 == e {s = 0}' "$cfg")
+ [[ -z $other ]] || echo "install: warning: $cfg already loads an audio overlay outside the funeOS block: $other"
+-cp -p "$cfg" "$cfg.funeos-bak-$(date +%Y%m%d%H%M%S)"
+ {
+     awk -v b="$begin" -v e="$end" '$0 == b {s = 1} !s {print} $0 == e {s = 0}' "$cfg"
+     echo "$begin"
+@@ -158,7 +161,15 @@ cp -p "$cfg" "$cfg.funeos-bak-$(date +%Y%m%d%H%M%S)"
+     fi
+     echo "$end"
+ } > "$cfg.funeos-new"
+-mv -f "$cfg.funeos-new" "$cfg"
++boot_changed=0
++if cmp -s "$cfg.funeos-new" "$cfg"; then
++    rm -f "$cfg.funeos-new"
++else
++    cp -p "$cfg" "$cfg.funeos-bak-$(date +%Y%m%d%H%M%S)"
++    mv -f "$cfg.funeos-new" "$cfg"
++    boot_changed=1
++    : > /run/reboot-required
++fi
+ 
+ # remembered so the web panel can reinstall updates with the same choices
+ printf '%s\n' "# Choices made at install or in the FunePI setup; reused when funeOS updates itself." \
+@@ -174,7 +185,16 @@ if ((admin)); then
+ fi
+ 
+ echo "install: done ($(cat /opt/funeos/VERSION))."
+-if ((admin)); then
++if ((was_running)); then
++    echo "install: starting the player again"
++    systemctl reset-failed funeos.service 2>/dev/null || true
++    if ! systemctl start funeos.service; then
++        echo "install: warning: the player didn't start; see: journalctl -b _UID=\$(id -u funeos)"
++    fi
++    if ((boot_changed)); then
++        echo "install: the boot config changed (sound card); restart the Pi to use it: sudo reboot"
++    fi
++elif ((admin)); then
+     echo "install: restart with  sudo reboot  then open https://$(hostname).local:9090 to finish setup"
+     echo "install: (log in as ${who:-your Pi account}; the browser warns about the certificate the first time, which is expected)"
+ else
+-- 
+2.43.0
+

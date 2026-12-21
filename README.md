@@ -52,7 +52,7 @@ The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console
 | `CHANGELOG.md` | What changed in each release |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
 | `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
-| `patches/` | 13 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, and the display-mode and touch settings |
+| `patches/` | 14 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, and the display-mode and touch settings |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 
 ## Build from source

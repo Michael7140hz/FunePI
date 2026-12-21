@@ -2,6 +2,12 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.3.2 (2026-12-21)
+
+### Fixed
+- Updating funeOS from the web panel left the screen black. The installer stopped the player to replace its files and left starting it again to a reboot. It now starts the player again whenever it was running before (an update from the web panel or by hand), and the page shows the new version when it's done. A first install still asks for a reboot.
+- Every install made another backup copy of `config.txt`, even when nothing in it changed. The boot config is now only rewritten, and backed up, when the sound card setting changes; then the panel shows the restart banner.
+
 ## 0.3.1 (2026-12-21)
 
 ### Fixed
