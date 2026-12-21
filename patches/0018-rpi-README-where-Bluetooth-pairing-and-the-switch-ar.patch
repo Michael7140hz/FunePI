@@ -1,0 +1,25 @@
+From aa76b8a0d0fba11a579ddaf57b504d088e9315e8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 11:27:23 -0600
+Subject: [PATCH 18/18] rpi README: where Bluetooth pairing and the switch are
+
+---
+ build/rpi/README.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index 9ab795cb..9ed71f58 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -40,7 +40,7 @@ boot → systemd: funeos.service (user "funeos", tty7 brought to the front, logi
+   stays unprivileged: it sends start, stop and role requests to `funeos-btctl.socket`,
+   which takes only the exact options funeOS uses. Raspberry Pi OS's own `bluetooth.service`
+   is masked, because two stacks can't share the adapter. Pairings are kept in
+-  `/var/lib/funeos-bt`. Pair headphones or speakers from funeOS's **settings > bluetooth**.
++  `/var/lib/funeos-bt`. Pair headphones or speakers from funeOS's Bluetooth page; music goes to them while they're connected. Its **settings** tab switches Bluetooth off.
+ * **No network**: this build has funeOS networking compiled out (`FD_NET=0`), and the
+   service can't open internet sockets at all (`RestrictAddressFamilies`).
+ * **Web panel**: a separate admin console (Cockpit with FunePI pages) on
+-- 
+2.43.0
+

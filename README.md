@@ -43,7 +43,7 @@ Follow the **[SD card setup guide](docs/setup-guide.md)**. In short: flash Raspb
 
 At boot, systemd starts `cage` (a minimal Wayland compositor for one app) as a locked `funeos` user. A launcher turns the panel to portrait with `wlr-randr`, finds the DAC, and starts funeOS. Audio goes through PipeWire to the DAC, the same way funeOS's own PC build plays; PipeWire switches the DAC to each track's own sample rate instead of resampling. It is touch-first: funeOS only takes touch input, and the installer hides the compositor's mouse pointer so nothing but the player is ever on screen. funeOS is built without networking, and the service is sandboxed with no IP access.
 
-Bluetooth headphones and speakers work the way they do on funeOS's own players: pair them from funeOS's **settings > bluetooth** and music plays through them, with AAC, aptX, aptX HD and LDAC. FunePI runs funeOS's own Bluetooth stack (BlueZ 5.87 plus the 5.88 security fixes, and bluez-alsa 5.0.0) as root services on a private bus. The player stays unprivileged and asks a small checked helper to start the stack or switch its role.
+Bluetooth headphones and speakers work the way they do on funeOS's own players: pair them from funeOS's Bluetooth page and music plays through them while they're connected (back to the DAC when they disconnect or Bluetooth is off), with AAC, aptX, aptX HD and LDAC. FunePI runs funeOS's own Bluetooth stack (BlueZ 5.87 plus the 5.88 security fixes, and bluez-alsa 5.0.0) as root services on a private bus. The player stays unprivileged and asks a small checked helper to start the stack or switch its role.
 
 The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console, with FunePI's own pages added in the Zune HD style. Every action on those pages goes through one small helper that checks paths, names and values before anything changes. Music is managed with your own account, never as root. The Music share is Samba, set to SMB3 only.
 
@@ -54,7 +54,7 @@ The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console
 | `CHANGELOG.md` | What changed in each release |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
 | `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
-| `patches/` | 16 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
+| `patches/` | 18 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 
 ## Build from source

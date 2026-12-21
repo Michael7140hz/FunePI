@@ -120,7 +120,7 @@ These need the real panel and DAC. Everything here is in the web panel's **playe
 - [ ] **Touch lines up.** Tap a tile and check the right one opens. Touch follows the screen rotation each time the player starts. If it's still rotated or mirrored, pick a rotation under **player > settings > touch** and save. If touch now looks rotated twice, pick **not rotated**.
 - [ ] **Sound from the DAC.** Play a track. If it's silent, check **player > sound card** lists your DAC (BossDAC for the Boss). If it doesn't, check the DAC choice in setup and that the Pi was restarted after it.
 - [ ] **Volume works.** Turn your amplifier or speakers down before the first song. funeOS's volume is PipeWire's, so it should move as you change it on screen.
-- [ ] **Bluetooth (optional).** In funeOS, open **settings > bluetooth**, switch it on, put your headphones or speaker in pairing mode and pick them from the list. Music moves to them while they're connected and back to the DAC when they disconnect.
+- [ ] **Bluetooth (optional).** In funeOS, open **settings > bluetooth**, switch it on, put your headphones or speaker in pairing mode and pick them from the list. Music moves to them while they're connected and back to the DAC when they disconnect. To keep music on the DAC, switch Bluetooth off in **bluetooth > settings** (nothing reconnects while it's off), or set **settings > priority** to headphones.
 - [ ] **No sound, or "Can't play" on every song.** Check **player > sound card** lists your DAC, then over SSH run `journalctl -b _UID=$(id -u funeos) | grep -E 'funeos-session|output'`. The `funeos-session` line names the card PipeWire was pointed at.
 
 ## Troubleshooting

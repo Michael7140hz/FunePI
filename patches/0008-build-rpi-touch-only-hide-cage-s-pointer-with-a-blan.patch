@@ -1,7 +1,7 @@
 From e0e8e8caa1a812855a944bbb6ff7f30463de5921 Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 13:22:10 -0600
-Subject: [PATCH 08/16] build/rpi: touch only, hide cage's pointer with a blank
+Subject: [PATCH 08/18] build/rpi: touch only, hide cage's pointer with a blank
  cursor theme
 
 ---

@@ -2,6 +2,15 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.4.1 (2026-12-21)
+
+### Fixed
+- Music kept playing through the DAC with Bluetooth headphones connected, and the Bluetooth on/off switch was missing. funeOS's desktop build compiles those parts of its screens out (they don't apply to a PC's read-only Bluetooth); they now come back whenever FunePI's full Bluetooth stack is running. With Bluetooth on and headphones or a speaker connected, music goes to them; when they disconnect, or Bluetooth is off, it goes back to the DAC.
+
+### Added
+- **bluetooth > settings** has the on/off switch again. Off powers the radio down, so nothing reconnects by itself.
+- **settings > priority**: Bluetooth first (the default on the Pi, where the DAC has no plug to sense) or the DAC first.
+
 ## 0.4.0 (2026-12-21)
 
 ### Added

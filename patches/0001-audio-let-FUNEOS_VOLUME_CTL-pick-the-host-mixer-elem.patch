@@ -1,7 +1,7 @@
 From ee24f6200546471f830a2473795b60fcb51f8cf5 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 20 Dec 2026 09:46:44 -0600
-Subject: [PATCH 01/16] audio: let FUNEOS_VOLUME_CTL pick the host mixer
+Subject: [PATCH 01/18] audio: let FUNEOS_VOLUME_CTL pick the host mixer
  element
 
 PCM512x HATs (Allo Boss) expose "Digital Playback Volume", not "Master".

@@ -1,0 +1,213 @@
+From 9d277a8082f5e6c2fd98eb204f0a06890a8efd43 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 11:26:54 -0600
+Subject: [PATCH 17/18] rpi: Bluetooth UI follows the full stack: output to
+ headsets, radio switch, priority
+
+The hosted (desktop) build compiles out the Bluetooth parts of the UI that a read-only
+stack can't use: routing music to a connected headset (post_output), the Bluetooth
+page's pivots including its settings (radio on/off), the headset tap that picks
+Bluetooth output, and settings > priority. With FUNEOS_BT_SYSTEM=1 the stack is the
+full device one, so these now check bt_hosted() at run time instead of kHosted.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ player/app/main.cpp    |  1 +
+ player/ui/app.cpp      | 10 +++++-----
+ player/ui/btpage.cpp   | 14 +++++++-------
+ player/ui/btstate.cpp  | 11 +++++++++++
+ player/ui/btstate.h    |  6 ++++++
+ player/ui/settings.cpp |  3 ++-
+ 6 files changed, 32 insertions(+), 13 deletions(-)
+
+diff --git a/player/app/main.cpp b/player/app/main.cpp
+index f34ebbce..d6e08fd0 100644
+--- a/player/app/main.cpp
++++ b/player/app/main.cpp
+@@ -14864,6 +14864,7 @@ int main(int argc, char** argv)
+     // bluetoothd/bluealsad on a private bus and takes init/stop/role requests from it, so the
+     // full device stack (pairing, power, A2DP out) works instead of the read-mostly hosted mode.
+     bool bt_system = bt_hosted && env("FUNEOS_BT_SYSTEM", "0") == "1";
++    set_bt_system(bt_system);
+     if (((board::kBtCleared || board::kCompanionCleared) && sys_on) || bt_hosted) {
+         bo.safe = safe;
+         bo.con_seq = sig::running_seq();
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index ff6b5368..5c435b79 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -15921,7 +15921,7 @@ void App::nav_apply(bool on)
+ 
+ void App::pick_to(bool on, int64_t now)
+ {
+-    if (board::kHosted || on == prefs().bt_pick)
++    if (bt_hosted() || on == prefs().bt_pick)
+         return;
+     Prefs p = prefs();
+     p.bt_pick = on;
+@@ -27308,7 +27308,7 @@ void App::set_background(bool on, int64_t now)
+     if (on == background_)
+         return;
+     background_ = on;
+-    if (board::kHosted)
++    if (bt_hosted())
+         bt_scope_edge(now);
+     if (on) {
+         touch_cut(now);
+@@ -46454,7 +46454,7 @@ bool App::phone_track() const
+ 
+ bool App::bt_scope() const
+ {
+-    return force_scope_ || (held(PageId::Bt) && !(board::kHosted && background_));
++    return force_scope_ || (held(PageId::Bt) && !(bt_hosted() && background_));
+ }
+ 
+ void App::bt_scope_edge(int64_t now)
+@@ -46709,7 +46709,7 @@ void App::bt_post(BtCommand::Type t, const std::string& path, const std::string&
+ void App::post_output()
+ {
+     bool on = !output_effective();
+-    if (board::kHosted || on == output_sent_ || !bt_send_)
++    if (bt_hosted() || on == output_sent_ || !bt_send_)
+         return;
+     output_sent_ = on;
+     if (!on && !audio_off() && jack_detect_ && bt_.role == BtRole::Headphones)
+@@ -46738,7 +46738,7 @@ void App::post_wifi_block()
+ 
+ void App::headset_tap(const BtCommand& c)
+ {
+-    if (board::kHosted)
++    if (bt_hosted())
+         return;
+     if (c.type == BtCommand::Disconnect && c.path == bt_.last_headset)
+         pick_to(false, now_);
+diff --git a/player/ui/btpage.cpp b/player/ui/btpage.cpp
+index 1da47d86..025bb79e 100644
+--- a/player/ui/btpage.cpp
++++ b/player/ui/btpage.cpp
+@@ -72,7 +72,7 @@ bool BtPage::Rows::find(uint64_t k, int& row, int& col) const
+ 
+ void BtPage::start()
+ {
+-    if (board::kHosted)
++    if (bt_hosted())
+         chrome_.measure(fonts_, "bluetooth", {"transmitter"});
+     else
+         chrome_.measure(fonts_, "bluetooth", {"receiver", "pairing", "transmitter", "eq", "settings"});
+@@ -225,7 +225,7 @@ void BtPage::build(int64_t now)
+         bool a2dp = false;
+         for (const BtPcm& c : m_.pcms)
+             a2dp = a2dp || (c.device == d.path && c.transport == "A2DP-source" && !c.stray);
+-        h.audio = a2dp || (board::kHosted && h.connected);
++        h.audio = a2dp || (bt_hosted() && h.connected);
+         h.connecting = tx && d.path == m_.connect_target;
+         if (open)
+             h.state = "playing";
+@@ -307,7 +307,7 @@ void BtPage::build(int64_t now)
+ 
+ void BtPage::land_pivot(int p, int64_t now)
+ {
+-    if (board::kHosted) {
++    if (bt_hosted()) {
+         pivot_ = Headphones;
+         chrome_.set_active(0);
+     } else if (visible_) {
+@@ -375,11 +375,11 @@ bool BtPage::pressed_item() const
+ 
+ void BtPage::open(int pivot, int64_t now)
+ {
+-    pivot_ = board::kHosted ? (int)Headphones : std::clamp(pivot, (int)Phone, (int)Settings);
++    pivot_ = bt_hosted() ? (int)Headphones : std::clamp(pivot, (int)Phone, (int)Settings);
+     focus_path_.clear();
+     eq_.open(eqs_, eq_output(), now);
+     motion_.end();
+-    chrome_.set_active(board::kHosted ? 0 : pivot_);
++    chrome_.set_active(bt_hosted() ? 0 : pivot_);
+     phone_focus_ = phone_.active ? 1 : block_focusable() || phones_.v.empty() ? 0 : 2;
+     list_.set_focus(0, 0, now, false);
+     list_.scroll().set(0);
+@@ -475,7 +475,7 @@ void BtPage::to_top(int64_t now)
+ 
+ void BtPage::switch_pivot(int p, int64_t now, int dir)
+ {
+-    if (board::kHosted)
++    if (bt_hosted())
+         return;
+     int n = pivots();
+     if (n <= 1)
+@@ -1397,7 +1397,7 @@ BtPage::Act BtPage::event(const Event& e, int64_t now)
+         if (blocked)
+             return Act::None;
+         int pv = chrome_.pivot_hit(x, y);
+-        if (board::kHosted && pv >= 0)
++        if (bt_hosted() && pv >= 0)
+             pv = pivot_;
+         if (pv >= 0) {
+             if (pv == pivot_)
+diff --git a/player/ui/btstate.cpp b/player/ui/btstate.cpp
+index cf3cdbe7..1a72dfff 100644
+--- a/player/ui/btstate.cpp
++++ b/player/ui/btstate.cpp
+@@ -1,5 +1,7 @@
+ #include "btstate.h"
+ 
++#include "../board/board.h"
++
+ #include <algorithm>
+ 
+ #include "../bt/bt.h"
+@@ -7,6 +9,15 @@
+ 
+ namespace fd {
+ 
++namespace {
++bool bt_system_ = false;
++}
++
++void set_bt_system(bool on) { bt_system_ = on; }
++
++bool bt_hosted() { return board::kHosted && !bt_system_; }
++
++
+ int64_t BtPhone::position_ms(int64_t now) const
+ {
+     int64_t p = position;
+diff --git a/player/ui/btstate.h b/player/ui/btstate.h
+index 201f7eb4..e7caa984 100644
+--- a/player/ui/btstate.h
++++ b/player/ui/btstate.h
+@@ -8,6 +8,12 @@
+ 
+ namespace fd {
+ 
++// Hosted (desktop) builds keep funeOS's Bluetooth read-mostly: no radio switch, no
++// output routing to headsets, headphones pivot only. FunePI runs the full device stack
++// on a hosted board (FUNEOS_BT_SYSTEM=1), so the UI follows the stack, not the board.
++void set_bt_system(bool on);
++bool bt_hosted();
++
+ class BtSend;
+ 
+ struct BtPhone {
+diff --git a/player/ui/settings.cpp b/player/ui/settings.cpp
+index 1be0e1dc..c94dfc05 100644
+--- a/player/ui/settings.cpp
++++ b/player/ui/settings.cpp
+@@ -1,4 +1,5 @@
+ #include "settings.h"
++#include "btstate.h"
+ 
+ #include <algorithm>
+ #include <cstdio>
+@@ -363,7 +364,7 @@ std::vector<SettingsPage::SRow> SettingsPage::listed_rows() const
+     auto row = [&](Key k, const char* t, std::string v, bool ro) { out.push_back({pv, k, t, std::move(v), ro}); };
+ 
+     constexpr bool host = board::kHosted;
+-    if (!host)
++    if (!bt_hosted())
+         row(Key::OutputPriority, "priority", priority_shown(prefs_.output_priority), false);
+     row(Key::VolumeStep, "volume step", std::to_string(prefs_.volume_step) + "%", false);
+     row(Key::MaxVolume, "max volume", std::to_string(prefs_.max_volume), false);
+-- 
+2.43.0
+
