@@ -1,0 +1,444 @@
+From d415fc1e9ea0b8fc804175382b8877985f24e4ff Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 10:05:15 -0600
+Subject: [PATCH 13/13] rpi: touch follows screen rotation at every start;
+ display mode setting in the web panel
+
+---
+ build/rpi/README.md                       | 24 ++++++--
+ build/rpi/admin/.gitignore                |  1 +
+ build/rpi/admin/cockpit/funepi/funepi.css |  1 +
+ build/rpi/admin/cockpit/funepi/funepi.js  | 39 ++++++++++++-
+ build/rpi/admin/cockpit/funepi/index.html | 23 +++++++-
+ build/rpi/admin/funepi-helper             | 71 ++++++++++++++++++++++-
+ build/rpi/files/funeos-touch-rotate       | 46 +++++++++++----
+ build/rpi/files/funeos.conf               |  4 ++
+ build/rpi/files/funeos.service            |  2 +
+ build/rpi/install.sh                      | 17 ++++--
+ 10 files changed, 203 insertions(+), 25 deletions(-)
+ create mode 100644 build/rpi/admin/.gitignore
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index cb408c36..fc751f0d 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -149,9 +149,10 @@ The web panel's player section and setup change these for you. By hand: edit
+ | Key | Meaning |
+ | --- | --- |
+ | `FUNEOS_ROTATE` | `90` or `270` |
++| `FUNEOS_TOUCH_ROTATE` | empty = turn touch to match `FUNEOS_ROTATE` (the default); `0`, `90`, `180` or `270` to override |
+ | `FUNEOS_OUTPUT` | output to rotate; empty = first one (`HDMI-A-1`, `DSI-1`…) |
+ | `FUNEOS_CARD` | ALSA card id; empty = auto (`cat /proc/asound/cards`) |
+-| `FUNEOS_VOLUME_CTL` | mixer control base name; empty = auto |
++| `FUNEOS_VOLUME_CTL` | no longer used (volume is PipeWire's) |
+ | `FUNEOS_LIBRARY` | music folder |
+ | `FUNEOS_MOUNT` | mount point to watch when the library is on a removable drive |
+ 
+@@ -172,11 +173,24 @@ The web panel's player section and setup change these for you. By hand: edit
+   don't resolve, and make sure you're on the same network (the panel refuses other
+   networks). `systemctl status cockpit.socket funepi-firewall` shows both are running.
+ 
+-* **Picture upside down**: switch `FUNEOS_ROTATE` between 90 and 270, then run
+-  `sudo funeos-touch-rotate <same value>`.
+-* **Picture right but touch wrong**: try `sudo funeos-touch-rotate 270` (or `90`), then
++* **Picture upside down**: switch `FUNEOS_ROTATE` between 90 and 270 and restart the
++  player. Touch follows the screen setting every time the player starts.
++* **Picture right but touch wrong**: in the web panel, **player > settings > touch**, try
++  the other rotation, or set `FUNEOS_TOUCH_ROTATE=270` (or `90`) in the config and
+   `sudo systemctl restart funeos`. If touch is now rotated twice, the panel reports its
+-  output and cage already rotates it; turn ours off with `sudo funeos-touch-rotate 0`.
++  output and cage already rotates it; set it to `0`.
++* **Screen shimmers or shifts a pixel or two sideways (the console too)**: that's the
++  HDMI timing, not funeOS. Force the panel's native mode: in the web panel, **player >
++  settings > display mode**, pick `1024x600 at 60 hz` and restart the Pi. By hand, add
++  ` video=HDMI-A-1:1024x600@60` to the end of the single line in
++  `/boot/firmware/cmdline.txt`, for example with
++
++  ```sh
++  sudo sed -i '1 s/$/ video=HDMI-A-1:1024x600@60/' /boot/firmware/cmdline.txt
++  sudo reboot
++  ```
++
++  Run it once only, and keep the file on one line. If it still shimmers, use `@50`.
+ * **No sound**: `aplay -l` should list `BossDAC` (Boss) or the Katana. Check that the
+   funeOS block is at the end of `/boot/firmware/config.txt` and that nothing else
+   loads an audio overlay. The log shows the chosen card: `journalctl -u funeos -b`.
+diff --git a/build/rpi/admin/.gitignore b/build/rpi/admin/.gitignore
+new file mode 100644
+index 00000000..c18dd8d8
+--- /dev/null
++++ b/build/rpi/admin/.gitignore
+@@ -0,0 +1 @@
++__pycache__/
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.css b/build/rpi/admin/cockpit/funepi/funepi.css
+index ee11d665..fd11bc93 100644
+--- a/build/rpi/admin/cockpit/funepi/funepi.css
++++ b/build/rpi/admin/cockpit/funepi/funepi.css
+@@ -180,6 +180,7 @@ h3 { font-weight: 400; font-size: 22px; margin: 0 0 8px; }
+ .banner { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; max-width: 900px;
+           background: var(--glow); padding: 10px 16px; margin: 12px 0; font-size: 17px; }
+ .banner .btn { border-color: #fff; }
++.form .banner { margin-top: 14px; }
+ .log { background: #0a0a0b; border: 1px solid var(--line); color: #cfcfd4; font: 12.5px/1.45 ui-monospace, "Cascadia Mono", monospace;
+        padding: 12px 14px; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; max-width: 900px; }
+ 
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.js b/build/rpi/admin/cockpit/funepi/funepi.js
+index 24dc6d1c..d70e63bc 100644
+--- a/build/rpi/admin/cockpit/funepi/funepi.js
++++ b/build/rpi/admin/cockpit/funepi/funepi.js
+@@ -434,10 +434,38 @@ async function loadPlayer() {
+     if (cur && !s.cards.some(c => c.id === cur)) opts.push(el("option", { value: cur, text: `${cur} (not found right now)` }));
+     sel.replaceChildren(...opts);
+     sel.value = cur;
++    f.elements.touch.value = s.settings.FUNEOS_TOUCH_ROTATE || "";
++    await loadModes(s);
+     $("dac-note").textContent = (s.dac ? `installed for: ${s.dac === "none" ? "no dac hat" : "allo " + s.dac}. change the dac in setup. ` : "") +
+         "sound goes through pipewire to this card, at each song's own sample rate.";
+ }
+ 
++const modeState = { output: "", value: "auto" };
++
++async function loadModes(s) {
++    let r = { outputs: [], current: {} };
++    try { r = await run(["display-modes"]); } catch (e) { /* leave it on automatic */ }
++    const wanted = s.settings.FUNEOS_OUTPUT;
++    const out = r.outputs.find(o => o.name === wanted) || r.outputs[0] || { name: wanted || "HDMI-A-1", modes: [] };
++    modeState.output = out.name;
++    modeState.value = r.current[out.name] || "auto";
++    const opts = [el("option", { value: "auto", text: "automatic (what the panel asks for)" })];
++    for (const m of out.modes.slice(0, 6)) {
++        for (const hz of [60, 50]) opts.push(el("option", { value: `${m}@${hz}`, text: `${m} at ${hz} hz` }));
++    }
++    if (modeState.value !== "auto" && !opts.some(o => o.value === modeState.value)) {
++        opts.push(el("option", { value: modeState.value, text: `${modeState.value} (set now)` }));
++    }
++    $("mode-select").replaceChildren(...opts);
++    $("mode-select").value = modeState.value;
++    const show = () => {
++        const v = $("mode-select").value;
++        $("mode-cmd").textContent = `video=${modeState.output}:${v === "auto" ? (out.modes[0] || "1024x600") + "@60" : v}`;
++    };
++    $("mode-select").onchange = show;
++    show();
++}
++
+ function initPlayer() {
+     $("btn-restart").addEventListener("click", async e => {
+         busy(e.target, true, "restarting…");
+@@ -453,8 +481,15 @@ function initPlayer() {
+         setStatus($("settings-status"), "");
+         try {
+             const r = await run(["config-set", "FUNEOS_ROTATE=" + f.elements.rotate.value, "FUNEOS_OUTPUT=" + f.elements.output.value.trim(),
+-                "FUNEOS_CARD=" + $("card-select").value], { root: true });
+-            setStatus($("settings-status"), r.ok ? "saved, player restarted" : "saved, but the player didn't restart: " + r.error, r.ok ? "ok" : "bad");
++                "FUNEOS_CARD=" + $("card-select").value, "FUNEOS_TOUCH_ROTATE=" + f.elements.touch.value], { root: true });
++            let note = r.ok ? "saved, player restarted" : "saved, but the player didn't restart: " + r.error;
++            const mode = $("mode-select").value;
++            if (mode !== modeState.value) {
++                const m = await run(["set-display-mode", modeState.output, mode], { root: true });
++                if (m.changed) { $("mode-banner").hidden = false; note += ". restart the pi for the display mode"; }
++                modeState.value = mode;
++            }
++            setStatus($("settings-status"), note, r.ok ? "ok" : "bad");
+         } catch (err) {
+             setStatus($("settings-status"), err.message, "bad");
+         }
+diff --git a/build/rpi/admin/cockpit/funepi/index.html b/build/rpi/admin/cockpit/funepi/index.html
+index 6cdbe44c..02cc3b27 100644
+--- a/build/rpi/admin/cockpit/funepi/index.html
++++ b/build/rpi/admin/cockpit/funepi/index.html
+@@ -64,7 +64,7 @@
+                 <label class="field">display
+                     <select id="s-output"></select>
+                 </label>
+-                <p class="note">touch is turned to match the screen.</p>
++                <p class="note">touch is turned to match the screen. if the picture shimmers, set the display mode in player after setup.</p>
+             </div>
+ 
+             <div class="step" data-step="3" hidden>
+@@ -175,6 +175,27 @@
+                     <label class="field">display output
+                         <input name="output" placeholder="first connected (HDMI-A-1, DSI-1…)" maxlength="32" pattern="[A-Za-z0-9-]*">
+                     </label>
++                    <label class="field">display mode
++                        <select name="mode" id="mode-select"></select>
++                    </label>
++                    <p class="note">if the screen shimmers or shifts sideways, pick the panel's own size, for example
++                        1024x600 at 60 hz (or 50 hz). this is the same as adding
++                        <code id="mode-cmd">video=HDMI-A-1:1024x600@60</code> to the end of the single line in
++                        <code>/boot/firmware/cmdline.txt</code>, and takes effect after a restart.</p>
++                    <label class="field">touch
++                        <select name="touch">
++                            <option value="">same as the screen</option>
++                            <option value="0">not rotated</option>
++                            <option value="90">rotated 90°</option>
++                            <option value="180">rotated 180°</option>
++                            <option value="270">rotated 270°</option>
++                        </select>
++                    </label>
++                    <p class="note">leave this on "same as the screen" unless taps land in the wrong place.</p>
++                    <div class="banner" id="mode-banner" hidden>
++                        <span>restart the pi to use the new display mode</span>
++                        <button class="btn small" type="button" data-power="reboot" data-admin>restart now</button>
++                    </div>
+                 </fieldset>
+                 <fieldset>
+                     <legend>sound</legend>
+diff --git a/build/rpi/admin/funepi-helper b/build/rpi/admin/funepi-helper
+index 0c8f3478..1aa5f831 100755
+--- a/build/rpi/admin/funepi-helper
++++ b/build/rpi/admin/funepi-helper
+@@ -31,6 +31,8 @@ refuse to run as root, so uploaded files are never owned by root.
+     funepi-helper set-dac boss|katana|none      # boot config; needs a restart
+     funepi-helper storage-use sd|/dev/PART 0|1  # move the library (1 = copy music across); background job
+     funepi-helper setup-done
++    funepi-helper display-modes                 # connected outputs, their modes, the video= setting
++    funepi-helper set-display-mode OUTPUT auto|WxH@HZ   # kernel video= mode in cmdline.txt; needs a restart
+ """
+ 
+ import hashlib
+@@ -66,6 +68,7 @@ SETTINGS = {
+     "FUNEOS_OUTPUT": re.compile(r"[A-Za-z0-9-]{0,32}"),
+     "FUNEOS_CARD": re.compile(r"[A-Za-z0-9_]{0,32}"),
+     "FUNEOS_VOLUME_CTL": re.compile(r"[A-Za-z0-9 ]{0,40}"),
++    "FUNEOS_TOUCH_ROTATE": re.compile(r"(|0|90|180|270)"),
+ }
+ UNITS = {"funepi-os-upgrade", "funepi-funeos-update", "funepi-storage"}
+ 
+@@ -434,8 +437,7 @@ def cmd_config_set(pairs):
+             raise Refused("%s isn't a valid value for %s" % (val, key))
+         changes[key] = val
+     write_conf(changes)
+-    if "FUNEOS_ROTATE" in changes:
+-        subprocess.run(["/usr/local/sbin/funeos-touch-rotate", changes["FUNEOS_ROTATE"]], capture_output=True)
++    # funeos.service matches touch to these settings (funeos-touch-rotate --sync) as it starts
+     r = systemctl("restart", "funeos.service")
+     out({"ok": r.returncode == 0, "error": r.stderr.strip()})
+ 
+@@ -885,6 +887,70 @@ def cmd_storage_apply(target, copy):
+         run_log(["systemctl", "start", "funeos.service"], check=False)
+ 
+ 
++CMDLINES = ("/boot/firmware/cmdline.txt", "/boot/cmdline.txt")
++VIDEO_MODE = re.compile(r"(\d{3,4})x(\d{3,4})@(\d{2,3})")
++
++
++def cmdline_path():
++    return next((c for c in CMDLINES if os.path.exists(c)), None)
++
++
++def cmd_display_modes():
++    """Each connected output with the modes it reports, and any video= mode set for it."""
++    base = "/sys/class/drm"
++    outs = []
++    for n in sorted(os.listdir(base)) if os.path.isdir(base) else []:
++        m = re.fullmatch(r"card\d+-(.+)", n)
++        if not m or first_line(os.path.join(base, n, "status")) != "connected":
++            continue
++        modes = []
++        for line in first_line(os.path.join(base, n, "modes")).splitlines():
++            line = line.strip()
++            if re.fullmatch(r"\d{3,4}x\d{3,4}", line) and line not in modes:
++                modes.append(line)
++        outs.append({"name": m.group(1), "modes": modes})
++    current = {}
++    p = cmdline_path()
++    if p:
++        for tok in first_line(p).split():
++            mm = re.fullmatch(r"video=([A-Za-z0-9-]+):(\S+)", tok)
++            if mm:
++                current[mm.group(1)] = mm.group(2)
++    out({"outputs": outs, "current": current})
++
++
++def cmd_set_display_mode(output, mode):
++    need_root()
++    if not re.fullmatch(r"[A-Za-z0-9-]{1,32}", output):
++        raise Refused("not a display output name")
++    if mode != "auto":
++        m = VIDEO_MODE.fullmatch(mode)
++        if not m or not (320 <= int(m.group(1)) <= 7680 and 200 <= int(m.group(2)) <= 4320 and 24 <= int(m.group(3)) <= 240):
++            raise Refused("pick a mode like 1024x600@60")
++    p = cmdline_path()
++    if p is None:
++        raise Refused("no cmdline.txt in /boot/firmware or /boot")
++    with open(p, encoding="utf-8") as f:
++        text = f.read()
++    lines = [l for l in text.splitlines() if l.strip()]
++    if len(lines) != 1:
++        raise Refused("%s should be a single line but has %d; fix it by hand first" % (p, len(lines)))
++    toks = [t for t in lines[0].split() if not t.startswith("video=%s:" % output)]
++    if mode != "auto":
++        toks.append("video=%s:%s" % (output, mode))
++    new = " ".join(toks) + "\n"
++    if new == text:
++        out({"ok": True, "changed": False})
++        return
++    shutil.copy2(p, p + ".funepi-bak")
++    tmp = p + ".funepi-new"
++    with open(tmp, "w", encoding="utf-8") as f:
++        f.write(new)
++    os.replace(tmp, p)
++    open("/run/reboot-required", "a").close()
++    out({"ok": True, "changed": True, "reboot": True})
++
++
+ def cmd_setup_done():
+     need_root()
+     os.makedirs(os.path.dirname(SETUP_DONE), exist_ok=True)
+@@ -910,6 +976,7 @@ COMMANDS = {
+     "share-password": (cmd_share_password, 1), "power": (cmd_power, 1),
+     "outputs": (cmd_outputs, 0), "drives": (cmd_drives, 0), "set-dac": (cmd_set_dac, 1),
+     "storage-use": (cmd_storage_use, 2), "_storage-apply": (cmd_storage_apply, 2), "setup-done": (cmd_setup_done, 0),
++    "display-modes": (cmd_display_modes, 0), "set-display-mode": (cmd_set_display_mode, 2),
+ }
+ 
+ 
+diff --git a/build/rpi/files/funeos-touch-rotate b/build/rpi/files/funeos-touch-rotate
+index aeb7d2d8..268fb388 100755
+--- a/build/rpi/files/funeos-touch-rotate
++++ b/build/rpi/files/funeos-touch-rotate
+@@ -1,29 +1,53 @@
+ #!/bin/sh
+-# funeos-touch-rotate 0|90|180|270
+-# Rotate touchscreen input with a libinput calibration matrix (udev), to match
+-# the panel rotation that funeos-session applies with wlr-randr. cage only
+-# rotates touch itself when the touch device names its output, which most
+-# HDMI/DSI panels do not, so the rotation is done here instead.
++# funeos-touch-rotate 0|90|180|270      set touch rotation now
++# funeos-touch-rotate --sync            match /etc/funeos/funeos.conf (run by funeos.service at
++#                                       every start, so touch can't drift from the screen setting)
++#
++# Rotates touchscreen input with a libinput calibration matrix (udev), to match the panel
++# rotation that funeos-session applies with wlr-randr. cage only rotates touch itself when
++# the touch device names its output, which most HDMI/DSI panels do not.
++# FUNEOS_TOUCH_ROTATE in funeos.conf overrides FUNEOS_ROTATE for panels whose touch layer
++# is mounted differently from the display.
+ set -eu
+ rules=/etc/udev/rules.d/99-funeos-touch.rules
++conf=/etc/funeos/funeos.conf
++quiet=0
++
++if [ "${1:-}" = --sync ]; then
++    quiet=1
++    # read the two keys from the config file (values are digits only; anything else is ignored)
++    rot=$(sed -n 's/^FUNEOS_ROTATE=\([0-9]*\)[[:space:]]*$/\1/p' "$conf" 2>/dev/null | tail -n1)
++    touch=$(sed -n 's/^FUNEOS_TOUCH_ROTATE=\([0-9]*\)[[:space:]]*$/\1/p' "$conf" 2>/dev/null | tail -n1)
++    set -- "${touch:-${rot:-90}}"
++fi
++
+ case ${1:-} in
+     0) m="" ;;
+     90) m="0 -1 1 1 0 0" ;;
+     180) m="-1 0 1 0 -1 1" ;;
+     270) m="0 1 0 -1 0 1" ;;
+-    *) echo "usage: funeos-touch-rotate 0|90|180|270" >&2; exit 2 ;;
++    *) echo "usage: funeos-touch-rotate 0|90|180|270 | --sync" >&2; exit 2 ;;
+ esac
+ [ "$(id -u)" -eq 0 ] || { echo "funeos-touch-rotate: run with sudo" >&2; exit 1; }
++
++want="# written by funeos-touch-rotate $1
++ACTION==\"add|change\", KERNEL==\"event*\", ENV{ID_INPUT_TOUCHSCREEN}==\"1\", ENV{LIBINPUT_CALIBRATION_MATRIX}=\"$m\""
+ if [ -z "$m" ]; then
++    [ -e "$rules" ] || { [ "$quiet" = 1 ] && exit 0; }
+     rm -f "$rules"
+ else
++    if [ "$quiet" = 1 ] && [ -f "$rules" ] && [ "$(cat "$rules")" = "$want" ]; then
++        exit 0          # already right: nothing to reload
++    fi
+     umask 022
+-    cat > "$rules.tmp" <<EOF
+-# written by funeos-touch-rotate $1
+-ACTION=="add|change", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", ENV{LIBINPUT_CALIBRATION_MATRIX}="$m"
+-EOF
++    printf '%s\n' "$want" > "$rules.tmp"
+     mv -f "$rules.tmp" "$rules"
+ fi
+ udevadm control --reload-rules
+ udevadm trigger --subsystem-match=input --action=change
+-echo "funeos-touch-rotate: touch rotation $1; restart funeOS with: sudo systemctl restart funeos"
++udevadm settle --timeout=5 2>/dev/null || true
++if [ "$quiet" = 1 ]; then
++    echo "funeos-touch-rotate: touch rotation set to $1 to match funeos.conf"
++else
++    echo "funeos-touch-rotate: touch rotation $1; restart funeOS with: sudo systemctl restart funeos"
++fi
+diff --git a/build/rpi/files/funeos.conf b/build/rpi/files/funeos.conf
+index c1ce066a..94e66497 100644
+--- a/build/rpi/files/funeos.conf
++++ b/build/rpi/files/funeos.conf
+@@ -5,6 +5,10 @@
+ # down, switch to the other value and run  sudo funeos-touch-rotate <same value>.
+ FUNEOS_ROTATE=90
+ 
++# Touch rotation, only if your touch layer is mounted differently from the display:
++# 0, 90, 180 or 270. Empty = the same as FUNEOS_ROTATE (checked at every start).
++FUNEOS_TOUCH_ROTATE=
++
+ # Wayland output to rotate (empty = first connected one, e.g. HDMI-A-1 or DSI-1).
+ FUNEOS_OUTPUT=
+ 
+diff --git a/build/rpi/files/funeos.service b/build/rpi/files/funeos.service
+index 6c84b692..3eaadb56 100644
+--- a/build/rpi/files/funeos.service
++++ b/build/rpi/files/funeos.service
+@@ -31,6 +31,8 @@ WorkingDirectory=/var/lib/funeos
+ # the active one, and on Pi OS Lite nothing else switches away from the tty1 login prompt.
+ # "+" runs it outside the sandbox below (it needs root for the VT ioctl); "-" ignores failure.
+ ExecStartPre=+-/usr/bin/chvt 7
++# Make touch match the screen rotation in funeos.conf before cage opens the touchscreen.
++ExecStartPre=+-/usr/local/sbin/funeos-touch-rotate --sync
+ ExecStart=/usr/bin/cage -d -- /opt/funeos/bin/funeos-session
+ Restart=always
+ RestartSec=2
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index 87d51f02..e896bd61 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -25,7 +25,7 @@ here=$(cd "$(dirname "$0")" && pwd)
+ stage=$here/stage
+ files=$here/files
+ admin_src=$here/admin
+-dac='' rotate=90 who=${SUDO_USER:-} admin=1
++dac='' rotate=90 rotate_set=0 who=${SUDO_USER:-} admin=1
+ 
+ die() { echo "install: $*" >&2; exit 1; }
+ usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+@@ -33,7 +33,7 @@ usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+ while (($#)); do
+     case $1 in
+         --dac) dac=${2:-}; shift 2 ;;
+-        --rotate) rotate=${2:-}; shift 2 ;;
++        --rotate) rotate=${2:-}; rotate_set=1; shift 2 ;;
+         --user) who=${2:-}; shift 2 ;;
+         --no-admin) admin=0; shift ;;
+         -h | --help) usage ;;
+@@ -122,14 +122,23 @@ if [[ ! -f /etc/funeos/funeos.conf ]]; then
+     chmod 0644 /etc/funeos/funeos.conf
+ else
+     echo "install: keeping the existing /etc/funeos/funeos.conf"
++    if ((rotate_set)); then
++        sed -i "s/^FUNEOS_ROTATE=.*/FUNEOS_ROTATE=$rotate/" /etc/funeos/funeos.conf
++    else
++        # keep the rotation chosen earlier (in setup or by hand) instead of the default
++        old=$(sed -n 's/^FUNEOS_ROTATE=\(90\|270\)[[:space:]]*$/\1/p' /etc/funeos/funeos.conf | tail -n1)
++        rotate=${old:-$rotate}
++    fi
++    grep -q '^FUNEOS_TOUCH_ROTATE=' /etc/funeos/funeos.conf ||
++        printf '\n# Touch rotation if it differs from the screen: 0, 90, 180 or 270 (empty = same as FUNEOS_ROTATE).\nFUNEOS_TOUCH_ROTATE=\n' >> /etc/funeos/funeos.conf
+ fi
+ install -d -o funeos -g funeos -m 0750 /var/lib/funeos
+ # a music drive mounted here (set up in the web panel) keeps its own ownership
+ mountpoint -q /var/lib/funeos/music || install -d -o funeos -g funeos -m 2770 /var/lib/funeos/music
+ install -d -o funeos -g funeos -m 0700 /var/lib/funeos/data
+ 
+-echo "install: touch rotation $rotate"
+-/usr/local/sbin/funeos-touch-rotate "$rotate" >/dev/null
++echo "install: touch rotation (from funeos.conf, screen at $rotate)"
++/usr/local/sbin/funeos-touch-rotate --sync >/dev/null
+ 
+ echo "install: boot config"
+ cfg=/boot/firmware/config.txt
+-- 
+2.43.0
+

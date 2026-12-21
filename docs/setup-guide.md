@@ -117,9 +117,10 @@ funeOS picks up new music on its own.
 These need the real panel and DAC. Everything here is in the web panel's **player** section (or setup); no config files to edit.
 
 - [ ] **Screen upright.** If funeOS is upside down, switch between rotate 90° and 270° in **player > settings**, then **save and restart**.
-- [ ] **Touch lines up.** Tap a tile and check the right one opens. If touch is rotated or mirrored, over SSH run `sudo funeos-touch-rotate 270` (or `90`) and restart the player. If touch now looks rotated twice, run `sudo funeos-touch-rotate 0`.
+- [ ] **Touch lines up.** Tap a tile and check the right one opens. Touch follows the screen rotation each time the player starts. If it's still rotated or mirrored, pick a rotation under **player > settings > touch** and save. If touch now looks rotated twice, pick **not rotated**.
 - [ ] **Sound from the DAC.** Play a track. If it's silent, check **player > sound card** lists your DAC (BossDAC for the Boss). If it doesn't, check the DAC choice in setup and that the Pi was restarted after it.
-- [ ] **Volume works.** funeOS changes the DAC's own volume control. If the on-screen volume does nothing, set **volume control** to `Digital` (Boss) or `Master` (Katana) and save.
+- [ ] **Volume works.** Turn your amplifier or speakers down before the first song. funeOS's volume is PipeWire's, so it should move as you change it on screen.
+- [ ] **No sound, or "Can't play" on every song.** Check **player > sound card** lists your DAC, then over SSH run `journalctl -b _UID=$(id -u funeos) | grep -E 'funeos-session|output'`. The `funeos-session` line names the card PipeWire was pointed at.
 
 ## Troubleshooting
 
@@ -127,7 +128,7 @@ These need the real panel and DAC. Everything here is in the web panel's **playe
 | --- | --- |
 | Text console instead of funeOS, and `journalctl -u funeos -b` shows `status=1/FAILURE` every ~10 seconds | The display server waits only 10 seconds for its console to come to the front. Current packages handle this. On an older install, run: `sudo sed -i '/^ExecStart=/i ExecStartPre=+-/usr/bin/chvt 7' /etc/systemd/system/funeos.service` then `sudo systemctl daemon-reload && sudo systemctl reset-failed funeos && sudo systemctl restart funeos` |
 | funeOS keeps restarting with `status=6/ABRT`, and cage's log says `Unable to open Wayland socket: Invalid argument` | Fixed in current packages. On an older install: `printf '%s\n' '[Service]' 'ProtectHome=no' 'InaccessiblePaths=-/home -/root' \| sudo tee /etc/systemd/system/funeos.service.d/runtime-dir.conf` then `sudo systemctl daemon-reload && sudo systemctl reset-failed funeos && sudo systemctl restart funeos` |
-| Screen shimmers or shifts a pixel or two sideways (console too) | That's the HDMI timing, not funeOS. Force the panel's native mode: add ` video=HDMI-A-1:1024x600@60` to the end of the single line in `/boot/firmware/cmdline.txt` and reboot; if it still shimmers, try `@50` |
+| Screen shimmers or shifts a pixel or two sideways (console too) | That's the HDMI timing, not funeOS. Force the panel's native mode: in the web panel pick **player > settings > display mode > 1024x600 at 60 hz**, save, and restart the Pi. Over SSH instead: `sudo sed -i '1 s/$/ video=HDMI-A-1:1024x600@60/' /boot/firmware/cmdline.txt && sudo reboot` (run it once; the file must stay one line). If it still shimmers, try `@50` |
 | Panel stays black or shows a wrong size (HDMI) | Run `sudo nano /boot/firmware/cmdline.txt` and add ` video=HDMI-A-1:1024x600@60` to the end of its single line, then reboot |
 | Web panel doesn't open | Use the Pi's IP address from your router (`https://192.168.x.x:9090`) if `funeos.local` isn't found. The panel only answers devices on your home network, so check you're on the same Wi-Fi |
 | Can't sign in to the Music share | Set the share password in **system > music share** (it's separate from your login password), then sign in as your Pi username |

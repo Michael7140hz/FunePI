@@ -1,7 +1,7 @@
 From c105cf0e95c164110056045ba033f0666ada4eba Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 20 Dec 2026 10:23:50 -0600
-Subject: [PATCH 04/10] audio: bump dr_wav.h to dr_libs dfbebc3 (parser
+Subject: [PATCH 04/13] audio: bump dr_wav.h to dr_libs dfbebc3 (parser
  hardening)
 
 Upstream fixes after the pinned rev: untrusted RF64 frame counts, metadata

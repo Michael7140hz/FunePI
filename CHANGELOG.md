@@ -2,6 +2,29 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.3.1 (2026-12-21)
+
+### Fixed
+- Touch could end up turned the wrong way after reinstalling: running the installer again without `--rotate` reset the screen to 90° while touch stayed at whatever it was. The installer now keeps the rotation you already had, and the player sets touch to match the screen every time it starts.
+
+### Added
+- **player > settings > display mode** in the web panel. Picking the panel's own size (for example 1024x600 at 60 hz) fixes a shimmering or sideways-shifting picture; it adds `video=HDMI-A-1:1024x600@60` to `/boot/firmware/cmdline.txt` (keeping it on one line, with a backup) and asks for a restart. The command to do the same by hand is in the guide's troubleshooting table.
+- **player > settings > touch**: "same as the screen" (the default), or a fixed rotation if taps land in the wrong place (`FUNEOS_TOUCH_ROTATE`).
+
+## 0.3.0 (2026-12-21)
+
+### Fixed
+- Every song failed with "Can't play". funeOS's hosted build only plays through a sound server (an ALSA plugin device, as upstream's PC build does with PipeWire) and refused the direct hardware device FunePI gave it. funeOS now plays through PipeWire, running in the player account's own session. FunePI points PipeWire at the DAC HAT and lets it switch the DAC to each track's sample rate, so music isn't resampled.
+
+### Changed
+- Installs `pipewire`, `pipewire-alsa`, `wireplumber` and `dbus-user-session` (not `pipewire-pulse`, whose PulseAudio layer has open CVEs in trixie).
+- Volume is PipeWire's, so the web panel's "volume control" setting is gone.
+
+## 0.2.2 (2026-12-21)
+
+### Fixed
+- Uploading music (and funeOS packages) in the web panel dropped the whole session with "Server has closed the connection". Uploads were sent in 1 MiB messages, and Cockpit closes the connection on any message of 128 KiB or more. They now go in 64 KiB messages.
+
 ## 0.2.1 (2026-12-21)
 
 ### Fixed

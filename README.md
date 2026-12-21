@@ -20,7 +20,7 @@ Open `https://funeos.local:9090` from any computer or phone on your home network
 
 - **Set up** the player the first time: DAC, screen rotation and display, music on the SD card or (optionally) a USB drive for big libraries, and the Music share password.
 - **Add music**: upload songs or whole album folders, or drag them onto the page; make, rename and delete folders.
-- **Run the player**: see whether it's running, restart it, and change rotation, display, sound card and volume control without editing config files.
+- **Run the player**: see whether it's running, restart it, and change rotation, display and sound card without editing config files.
 - **Update**: install the latest FunePI package (checked against its SHA-256) and Raspberry Pi OS updates.
 - **Look after the Pi**: temperature, memory, storage, logs, services, a terminal, restart and shut down.
 
@@ -41,7 +41,7 @@ Follow the **[SD card setup guide](docs/setup-guide.md)**. In short: flash Raspb
 
 ## How it works
 
-At boot, systemd starts `cage` (a minimal Wayland compositor for one app) as a locked `funeos` user. A launcher turns the panel to portrait with `wlr-randr`, finds the DAC, and starts funeOS. Audio goes straight to the DAC through ALSA, passing through unaltered when the DAC supports the track's format, and volume uses the DAC's hardware control. It is touch-first: funeOS only takes touch input, and the installer hides the compositor's mouse pointer so nothing but the player is ever on screen. funeOS is built without networking, and the service is sandboxed with no IP access.
+At boot, systemd starts `cage` (a minimal Wayland compositor for one app) as a locked `funeos` user. A launcher turns the panel to portrait with `wlr-randr`, finds the DAC, and starts funeOS. Audio goes through PipeWire to the DAC, the same way funeOS's own PC build plays; PipeWire switches the DAC to each track's own sample rate instead of resampling. It is touch-first: funeOS only takes touch input, and the installer hides the compositor's mouse pointer so nothing but the player is ever on screen. funeOS is built without networking, and the service is sandboxed with no IP access.
 
 The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console, with FunePI's own pages added in the Zune HD style. Every action on those pages goes through one small helper that checks paths, names and values before anything changes. Music is managed with your own account, never as root. The Music share is Samba, set to SMB3 only.
 
@@ -52,7 +52,7 @@ The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console
 | `CHANGELOG.md` | What changed in each release |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
 | `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
-| `patches/` | 10 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, and the web panel with its setup, Music share and firewall |
+| `patches/` | 13 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, and the display-mode and touch settings |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 
 ## Build from source
@@ -81,6 +81,7 @@ The patches apply to the commit above. funeOS moves quickly, so newer commits ma
 - Keep the OS patched (web panel > updates, or `sudo apt full-upgrade`). The decoders and fonts inside funeOS are pinned and change only when you rebuild. funeOS currently pins Mbed TLS 3.6.7; 3.6.8 has fixes, but this build only uses it to verify signatures.
 - The web panel and Music share answer only devices on your home network: a firewall drops anything else on ports 9090 and 445. Don't forward those ports on your router.
 - Cockpit is installed from trixie-backports (version 372), because trixie's own 337 still has denial-of-service flaws that need no login (CVE-2026-91149, CVE-2026-91150). Samba runs only its file server: the AD domain controller and NetBIOS service, where most of trixie's open Samba CVEs are, stay off. PackageKit isn't installed; OS updates go straight through apt.
+- PipeWire runs only for the player's account and only listens on the Pi itself. Its PulseAudio layer, where most of trixie's open PipeWire CVEs are, isn't installed.
 - Pi OS gives its first account password-free sudo, so whoever logs in to the web panel as that account can administer the Pi. Use a strong password.
 - Full details are in the package's `README.md`, under Security notes.
 

@@ -1,7 +1,7 @@
 From 51452a9fd910de4c42f342fff161daf4aa19e34f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 20 Dec 2026 10:23:50 -0600
-Subject: [PATCH 03/10] Add rpi board: Raspberry Pi 4/5, 600x1024 portrait,
+Subject: [PATCH 03/13] Add rpi board: Raspberry Pi 4/5, 600x1024 portrait,
  hosted under cage
 
 pb-family board (FD_BOARD_PB + FD_BOARD_RPI): Wayland client, alsa-lib named

@@ -1,0 +1,248 @@
+From 5092996e21b682d5ab1dff821d0d64987477361f Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 09:37:18 -0600
+Subject: [PATCH 12/13] build/rpi: play through PipeWire (funeOS's hosted sink
+ needs a sound-server device); prefer the DAC, follow track rates
+
+---
+ build/rpi/README.md                       | 16 +++--
+ build/rpi/admin/cockpit/funepi/funepi.js  |  6 +-
+ build/rpi/admin/cockpit/funepi/index.html |  3 -
+ build/rpi/files/funeos-session            | 77 +++++++++++++++--------
+ build/rpi/files/funeos.conf               |  2 +-
+ build/rpi/install.sh                      |  6 +-
+ 6 files changed, 72 insertions(+), 38 deletions(-)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index c875cd58..cb408c36 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -26,9 +26,13 @@ boot → systemd: funeos.service (user "funeos", tty7 brought to the front, logi
+ * **Touch only**: funeOS takes touch (and an optional keyboard) and ignores mice. The
+   installer gives cage a cursor theme of transparent pixels, so no pointer is ever drawn,
+   even if a mouse is plugged in.
+-* **Audio**: funeOS opens the ALSA device `funeos`, a `plug` on `hw:<DAC>`. When the
+-  DAC supports the track's sample format and rate, samples pass through unchanged.
+-  Volume uses the DAC's own hardware control (`Digital` on the Boss, `Master` on the Katana).
++* **Audio**: funeOS's hosted build plays through a sound server, the way upstream's PC
++  build uses PipeWire: it opens the ALSA device `funeos` and only accepts a plugin
++  device there. So `funeos` is PipeWire (`pipewire-alsa`), running in the `funeos`
++  account's own session, and `funeos-session` tells PipeWire to prefer the DAC HAT and
++  to switch the DAC to each track's own sample rate (44.1 to 384 kHz) rather than
++  resample. Volume is PipeWire's `Master` control. The PulseAudio layer
++  (`pipewire-pulse`) isn't installed.
+ * **No network**: this build has funeOS networking compiled out (`FD_NET=0`), and the
+   service can't open internet sockets at all (`RestrictAddressFamilies`).
+ * **Web panel**: a separate admin console (Cockpit with FunePI pages) on
+@@ -113,7 +117,7 @@ Afterwards the panel has four sections:
+ | Section | What it does |
+ | --- | --- |
+ | music | browse the library, add songs or whole album folders (buttons or drag and drop), new folder, rename, delete |
+-| player | running or stopped, restart, rotation, display, sound card and volume control |
++| player | running or stopped, restart, rotation, display and sound card |
+ | updates | download and install the latest FunePI package (checked against its SHA-256), or one you upload; check for and install Raspberry Pi OS updates |
+ | system | device, temperature, memory, storage and address; Music share password; music storage; logs, services, terminal and accounts (Cockpit's own pages); restart and shut down |
+ 
+@@ -231,3 +235,7 @@ installed; remove them with apt if you don't need them.
+   are in parts this setup doesn't run (the AD domain controller and `nmbd`).
+   CVE-2026-135107 (smbd named-pipe memory use) needs a logged-in user, and the firewall
+   limits who can try. PackageKit isn't installed: OS updates go straight through apt.
++  PipeWire: trixie's 1.4.2 has open CVEs in the PulseAudio layer (CVE-2026-14330,
++  CVE-2026-5674) and the RAOP (AirPlay) module (CVE-2026-14324); neither is installed or
++  loaded. CVE-2026-133004 has no published details or Debian fix yet; PipeWire here only
++  listens on a local socket for the `funeos` account.
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.js b/build/rpi/admin/cockpit/funepi/funepi.js
+index d102cf9c..24dc6d1c 100644
+--- a/build/rpi/admin/cockpit/funepi/funepi.js
++++ b/build/rpi/admin/cockpit/funepi/funepi.js
+@@ -427,7 +427,6 @@ async function loadPlayer() {
+     const f = $("settings");
+     for (const r of f.elements.rotate) r.checked = r.value === (s.settings.FUNEOS_ROTATE || "90");
+     f.elements.output.value = s.settings.FUNEOS_OUTPUT || "";
+-    f.elements.volume.value = s.settings.FUNEOS_VOLUME_CTL || "";
+     const sel = $("card-select");
+     const cur = s.settings.FUNEOS_CARD || "";
+     const opts = [el("option", { value: "", text: "detect the dac automatically" })];
+@@ -435,7 +434,8 @@ async function loadPlayer() {
+     if (cur && !s.cards.some(c => c.id === cur)) opts.push(el("option", { value: cur, text: `${cur} (not found right now)` }));
+     sel.replaceChildren(...opts);
+     sel.value = cur;
+-    $("dac-note").textContent = s.dac ? `installed for: ${s.dac === "none" ? "no dac hat" : "allo " + s.dac}. change the dac in setup.` : "";
++    $("dac-note").textContent = (s.dac ? `installed for: ${s.dac === "none" ? "no dac hat" : "allo " + s.dac}. change the dac in setup. ` : "") +
++        "sound goes through pipewire to this card, at each song's own sample rate.";
+ }
+ 
+ function initPlayer() {
+@@ -453,7 +453,7 @@ function initPlayer() {
+         setStatus($("settings-status"), "");
+         try {
+             const r = await run(["config-set", "FUNEOS_ROTATE=" + f.elements.rotate.value, "FUNEOS_OUTPUT=" + f.elements.output.value.trim(),
+-                "FUNEOS_CARD=" + $("card-select").value, "FUNEOS_VOLUME_CTL=" + f.elements.volume.value.trim()], { root: true });
++                "FUNEOS_CARD=" + $("card-select").value], { root: true });
+             setStatus($("settings-status"), r.ok ? "saved, player restarted" : "saved, but the player didn't restart: " + r.error, r.ok ? "ok" : "bad");
+         } catch (err) {
+             setStatus($("settings-status"), err.message, "bad");
+diff --git a/build/rpi/admin/cockpit/funepi/index.html b/build/rpi/admin/cockpit/funepi/index.html
+index 005724fb..6cdbe44c 100644
+--- a/build/rpi/admin/cockpit/funepi/index.html
++++ b/build/rpi/admin/cockpit/funepi/index.html
+@@ -181,9 +181,6 @@
+                     <label class="field">sound card
+                         <select name="card" id="card-select"></select>
+                     </label>
+-                    <label class="field">volume control
+-                        <input name="volume" placeholder="automatic (Digital on Allo Boss, Master on Katana)" maxlength="40" pattern="[A-Za-z0-9 ]*">
+-                    </label>
+                     <p class="note" id="dac-note"></p>
+                 </fieldset>
+                 <div class="actions">
+diff --git a/build/rpi/files/funeos-session b/build/rpi/files/funeos-session
+index 3e843a2c..f51ea238 100755
+--- a/build/rpi/files/funeos-session
++++ b/build/rpi/files/funeos-session
+@@ -1,7 +1,7 @@
+ #!/bin/sh
+ # funeOS session for the Raspberry Pi build. cage runs this as its one client:
+ #  1. rotate the panel to portrait with wlr-randr (before funeOS maps its window),
+-#  2. find the DAC HAT and point the ALSA "funeos" pcm/ctl at it,
++#  2. find the DAC HAT, point ALSA "funeos" at PipeWire and PipeWire at the DAC,
+ #  3. exec funeOS.
+ # Settings come from /etc/funeos/funeos.conf through the systemd unit.
+ set -eu
+@@ -26,45 +26,72 @@ else
+ fi
+ 
+ # --- 2. audio ---------------------------------------------------------------
++# funeOS's hosted build plays through a sound server: it opens the ALSA device
++# "funeos" and only accepts a plugin device (ioplug), the way upstream's PC build
++# uses PipeWire. So "funeos" is PipeWire here, and PipeWire is told to prefer the DAC
++# HAT and to follow each track's sample rate rather than resample.
+ card=${FUNEOS_CARD:-}
++cards() { awk -F'[][]' '/^ *[0-9]+ \[/ {gsub(/ /, "", $1); gsub(/ /, "", $2); print $1, $2}' /proc/asound/cards; }
+ if [ -z "$card" ] && [ -r /proc/asound/cards ]; then
+-    # /proc/asound/cards lines: " 1 [BossDAC        ]: ..."; prefer a known HAT
+-    card=$(awk -F'[][]' '/^ *[0-9]+ \[/ {gsub(/ /, "", $2); print $2}' /proc/asound/cards |
+-        grep -m1 -iE '^(BossDAC|Boss|Katana|sndrpikatana|AlloKatana)' || true)
++    # /proc/asound/cards lines: " 2 [BossDAC        ]: ..."; prefer a known HAT
++    card=$(cards | awk '{print $2}' | grep -m1 -iE '^(BossDAC|Boss|Katana|sndrpikatana|AlloKatana)' || true)
+     if [ -z "$card" ]; then
+-        card=$(awk -F'[][]' '/^ *[0-9]+ \[/ {gsub(/ /, "", $2); print $2}' /proc/asound/cards |
+-            grep -viE '^(vc4hdmi|vc4-hdmi|Headphones|bcm2835|HDMI)' | head -n1 || true)
++        card=$(cards | awk '{print $2}' | grep -viE '^(vc4hdmi|vc4-hdmi|Headphones|bcm2835|HDMI)' | head -n1 || true)
+     fi
+ fi
+ # card ids are [A-Za-z0-9_-]; refuse anything else before writing it into a config
+ case $card in *[!A-Za-z0-9_-]* | "") card= ;; esac
++index=
++[ -z "$card" ] || index=$(cards | awk -v c="$card" '$2 == c {print $1; exit}')
++case $index in *[!0-9]* | "") index= ;; esac
+ 
+-if [ -n "$card" ]; then
+-    if [ -z "${FUNEOS_VOLUME_CTL:-}" ]; then
+-        if amixer -c "$card" scontrols 2>/dev/null | grep -q "'Digital'"; then
+-            FUNEOS_VOLUME_CTL=Digital        # PCM512x (Allo Boss)
+-        else
+-            FUNEOS_VOLUME_CTL=Master         # Allo Katana and most others
+-        fi
+-    fi
+-    export FUNEOS_VOLUME_CTL
+-    umask 077
+-    tmp=$HOME/.asoundrc.$$
+-    cat > "$tmp" <<EOF
++umask 077
++changed=0
++# put_file PATH: write stdin to PATH if it differs; sets changed=1 when it did
++put_file() {
++    mkdir -p "$(dirname "$1")"
++    tmp=$1.new.$$
++    cat > "$tmp"
++    if cmp -s "$tmp" "$1"; then rm -f "$tmp"; else mv -f "$tmp" "$1"; changed=1; fi
++}
++
++put_file "$HOME/.asoundrc" <<'EOF'
+ # written by funeos-session at each start; edit /etc/funeos/funeos.conf instead
+ pcm.funeos {
+-    type plug
+-    slave.pcm "hw:CARD=$card,DEV=0"
++    type pipewire
+ }
+ ctl.funeos {
+-    type hw
+-    card "$card"
++    type pipewire
+ }
+ EOF
+-    mv -f "$tmp" "$HOME/.asoundrc"
+-    log "audio on card $card, volume control '$FUNEOS_VOLUME_CTL'"
++
++put_file "$HOME/.config/pipewire/pipewire.conf.d/51-funeos.conf" <<'EOF'
++# written by funeos-session: switch the DAC to each track's own rate instead of resampling
++context.properties = {
++    default.clock.rate = 44100
++    default.clock.allowed-rates = [ 44100 48000 88200 96000 176400 192000 352800 384000 ]
++}
++EOF
++
++if [ -n "$index" ]; then
++    put_file "$HOME/.config/wireplumber/wireplumber.conf.d/51-funeos.conf" <<EOF
++# written by funeos-session: play on card $index ($card) unless told otherwise
++monitor.alsa.rules = [
++  {
++    matches = [ { node.name = "~alsa_output.*", alsa.card = "$index" } ]
++    actions = { update-props = { priority.driver = 3000, priority.session = 3000 } }
++  }
++]
++EOF
++    log "audio through PipeWire to card $card (hw:$index)"
+ else
+-    log "no DAC found in /proc/asound/cards; funeOS starts without sound"
++    rm -f "$HOME/.config/wireplumber/wireplumber.conf.d/51-funeos.conf"
++    log "no DAC found in /proc/asound/cards; PipeWire picks an output"
++fi
++# PipeWire's ALSA mixer is "Master"; it drives the DAC's own volume where it can
++export FUNEOS_VOLUME_CTL=Master
++if [ "$changed" = 1 ]; then
++    systemctl --user try-restart pipewire.service wireplumber.service 2>/dev/null || true
+ fi
+ 
+ # --- 3. funeOS --------------------------------------------------------------
+diff --git a/build/rpi/files/funeos.conf b/build/rpi/files/funeos.conf
+index f1f9d7d4..c1ce066a 100644
+--- a/build/rpi/files/funeos.conf
++++ b/build/rpi/files/funeos.conf
+@@ -11,7 +11,7 @@ FUNEOS_OUTPUT=
+ # ALSA card id of the DAC HAT (empty = detect Boss/Katana, see /proc/asound/cards).
+ FUNEOS_CARD=
+ 
+-# Hardware volume control base name (empty = "Digital" on PCM512x, else "Master").
++# Not used any more: sound goes through PipeWire, whose volume control is "Master".
+ FUNEOS_VOLUME_CTL=
+ 
+ # Music library folder.
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index dfcec844..87d51f02 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -4,7 +4,8 @@
+ #   sudo build/rpi/install.sh --dac boss|katana|none [--rotate 90|270] [--user NAME] [--no-admin]
+ #
+ # What it changes (undo with build/rpi/uninstall.sh):
+-#   apt packages   cage wlr-randr alsa-utils kbd
++#   apt packages   cage wlr-randr alsa-utils kbd pipewire pipewire-alsa wireplumber dbus-user-session
++#                  (no pipewire-pulse: its PulseAudio layer has open CVEs and funeOS doesn't need it)
+ #   user           system user "funeos" (no password, no login shell)
+ #   files          /opt/funeos, /etc/funeos/funeos.conf, /etc/pam.d/funeos-cage,
+ #                  /etc/systemd/system/funeos.service, /usr/local/sbin/funeos-touch-rotate,
+@@ -57,7 +58,8 @@ case $rotate in 90 | 270) ;; *) die "--rotate must be 90 or 270" ;; esac
+ 
+ echo "install: packages"
+ apt-get update
+-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cage wlr-randr alsa-utils kbd
++DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cage wlr-randr alsa-utils kbd \
++    pipewire pipewire-alsa wireplumber dbus-user-session
+ 
+ echo "install: user funeos"
+ if ! id funeos >/dev/null 2>&1; then
+-- 
+2.43.0
+

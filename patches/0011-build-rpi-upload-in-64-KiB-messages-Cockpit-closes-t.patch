@@ -1,0 +1,30 @@
+From 19f42df7ddf67ac48eb5995dc55f2f07155a61ac Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 09:21:48 -0600
+Subject: [PATCH 11/13] build/rpi: upload in 64 KiB messages (Cockpit closes
+ the session on messages of 128 KiB or more)
+
+---
+ build/rpi/admin/cockpit/funepi/funepi.js | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.js b/build/rpi/admin/cockpit/funepi/funepi.js
+index 958c616f..d102cf9c 100644
+--- a/build/rpi/admin/cockpit/funepi/funepi.js
++++ b/build/rpi/admin/cockpit/funepi/funepi.js
+@@ -8,8 +8,10 @@
+ 
+ const HELPER = "/usr/libexec/funepi/funepi-helper";
+ const UPLOADS = "/var/lib/funepi/uploads";
+-const CHUNK = 1 << 20;            // bytes per upload message
+-const SYNC_EVERY = 8 << 20;       // wait for the Pi to catch up every 8 MB
++// Cockpit closes the whole session on any WebSocket message of 128 KiB or more (MAX_PAYLOAD,
++// enforced for fragmented messages too since Cockpit 372), so stay well under it.
++const CHUNK = 64 << 10;           // bytes per upload message
++const SYNC_EVERY = 4 << 20;       // wait for the Pi to catch up every 4 MB
+ const MUSIC_EXT = /\.(mp3|flac|wav|aif|aiff|aifc|caf|m4a|mp4|m4b|alac|aac|ogg|oga|opus|wv|jpe?g|png|webp|bmp|gif|lrc|cue|m3u8?|txt|nfo|log)$/i;
+ 
+ const $ = id => document.getElementById(id);
+-- 
+2.43.0
+
