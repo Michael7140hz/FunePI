@@ -2,6 +2,11 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.4.6 (2026-12-21)
+
+### Fixed
+- Unplugging the HDMI cable (or switching the panel off) and plugging it back in left the screen unrotated. The panel comes back at its defaults, and FunePI only set it up when the player started. A small watcher now notices within about 2 seconds and sets the rotation and display mode again.
+
 ## 0.4.5 (2026-12-21)
 
 ### Fixed
