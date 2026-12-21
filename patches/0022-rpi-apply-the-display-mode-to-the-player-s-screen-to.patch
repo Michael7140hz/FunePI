@@ -1,7 +1,7 @@
 From 87c7beea96362d043d12e49a568d04f88d467562 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 13:00:24 -0600
-Subject: [PATCH 22/23] rpi: apply the display mode to the player's screen too
+Subject: [PATCH 22/25] rpi: apply the display mode to the player's screen too
  (FUNEOS_MODE)
 
 cage picks the panel's preferred mode and ignores the kernel's video= setting, so the

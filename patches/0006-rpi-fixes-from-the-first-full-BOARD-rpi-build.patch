@@ -1,7 +1,7 @@
 From aeb9f61a532469f31fe57972986c3355d14af721 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 20 Dec 2026 11:09:33 -0600
-Subject: [PATCH 06/23] rpi: fixes from the first full BOARD=rpi build
+Subject: [PATCH 06/25] rpi: fixes from the first full BOARD=rpi build
 
 - audio/build.sh honours FUNEOS_SYSTEM_TC instead of fetching the toolchain
 - generic.sh app set and appset.txt list board/rpi.h

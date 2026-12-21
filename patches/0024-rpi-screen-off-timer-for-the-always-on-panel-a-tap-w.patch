@@ -1,0 +1,162 @@
+From 11dc72c78a43e60af32a8e529bce6ee16728a307 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 16:50:05 -0600
+Subject: [PATCH 24/25] rpi: screen-off timer for the always-on panel; a tap
+ wakes it
+
+The hosted build leaves the screen timeout to a desktop (off_after_s() is 0). FunePI's
+panel is always on, so with FUNEOS_SCREEN_OFF=1 funeOS's own timer runs (settings >
+power > screen off after, default 5 min): the screen goes black (no backlight to
+switch on HDMI), and a tap wakes it without reaching the page underneath.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/README.md            |  6 ++++++
+ build/rpi/files/funeos.service |  3 +++
+ player/app/main.cpp            |  1 +
+ player/ui/app.cpp              | 13 +++++++++++++
+ player/ui/app.h                |  5 ++++-
+ player/ui/btstate.cpp          |  8 ++++++++
+ player/ui/btstate.h            |  3 +++
+ player/ui/settings.cpp         |  2 +-
+ 8 files changed, 39 insertions(+), 2 deletions(-)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index 4167fd54..96da0d13 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -41,6 +41,12 @@ boot → systemd: funeos.service (user "funeos", tty7 brought to the front, logi
+   which takes only the exact options funeOS uses. Raspberry Pi OS's own `bluetooth.service`
+   is masked, because two stacks can't share the adapter. Pairings are kept in
+   `/var/lib/funeos-bt`. Pair headphones or speakers from funeOS's Bluetooth page; music goes to them while they're connected. Its **settings** tab switches Bluetooth off.
++* **Screen timeout**: an always-on panel can burn in, so FunePI turns on funeOS's own
++  screen-off timer, which the desktop build leaves to the desktop: after **settings >
++  power > screen off after** (default 5 minutes without a touch) the screen goes black,
++  and a tap wakes it (that tap does nothing else). While music plays, funeOS's moving
++  now-playing screensaver comes first. HDMI panels have no backlight the Pi can switch,
++  so "off" is a black picture.
+ * **No network**: this build has funeOS networking compiled out (`FD_NET=0`), and the
+   service can't open internet sockets at all (`RestrictAddressFamilies`).
+ * **Web panel**: a separate admin console (Cockpit with FunePI pages) on
+diff --git a/build/rpi/files/funeos.service b/build/rpi/files/funeos.service
+index 34a5950d..3cca0ec3 100644
+--- a/build/rpi/files/funeos.service
++++ b/build/rpi/files/funeos.service
+@@ -27,6 +27,9 @@ Environment=XDG_SESSION_TYPE=wayland WLR_LIBINPUT_NO_DEVICES=1
+ # Bluetooth: funeOS's full stack, run as root by funeos-bt*.service on a private bus; the player
+ # asks funeos-btctl.socket (via /opt/funeos/bin/funeos-btctl) to start it and pick bluealsad's role
+ Environment=FUNEOS_BT_SYSTEM=1
++# Screen: funeOS's screen-off timer (settings > power > screen off after, default 5 min),
++# which the desktop build leaves to a desktop; black frame against burn-in, a tap wakes it
++Environment=FUNEOS_SCREEN_OFF=1
+ # touch first: a cursor theme of transparent pixels, so no pointer is ever drawn (install.sh writes it)
+ Environment=XCURSOR_PATH=/opt/funeos/share/icons XCURSOR_THEME=funeos-blank XCURSOR_SIZE=24
+ WorkingDirectory=/var/lib/funeos
+diff --git a/player/app/main.cpp b/player/app/main.cpp
+index 529c8dcc..fc988ebf 100644
+--- a/player/app/main.cpp
++++ b/player/app/main.cpp
+@@ -14873,6 +14873,7 @@ int main(int argc, char** argv)
+     // full device stack (pairing, power, A2DP out) works instead of the read-mostly hosted mode.
+     bool bt_system = bt_hosted && env("FUNEOS_BT_SYSTEM", "0") == "1";
+     set_bt_system(bt_system);
++    set_host_screen_off(board::kHosted && env("FUNEOS_SCREEN_OFF", "0") == "1");
+     if (bt_system && prefs.get().bt_role != BtRole::Headphones) {
+         // FunePI is a desktop player: it sends music to headphones and speakers. The device
+         // default (receiver, the player as a speaker for a phone) would leave a connected
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index 5c435b79..4ee379fa 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -25961,6 +25961,19 @@ void App::handle(Event e, int64_t now)
+             log_info("funeos: qp prebuild drop, input\n");
+         }
+     }
++    // FunePI has no power key: a tap wakes the black screen, and that tap goes nowhere else.
++    if (touch && wake_drop_) {
++        if (e.kind == Ev::TouchUp)
++            wake_drop_ = false;
++        return;
++    }
++    if (off_ && e.kind == Ev::TouchDown && host_screen_off()) {
++        wake_drop_ = true;
++        last_input_ = now;
++        wake(now);
++        log_info("funeos: screen woken by a tap\n");
++        return;
++    }
+     if (touch && vol_drop(e))
+         return;
+     if (e.kind == Ev::PowerHold && !board::kHosted &&
+diff --git a/player/ui/app.h b/player/ui/app.h
+index 8403d8d2..2d597e76 100644
+--- a/player/ui/app.h
++++ b/player/ui/app.h
+@@ -1636,7 +1636,9 @@ public:
+     void set_prefs(PrefStore* p);
+     static Scheme pref_scheme(const Prefs& p);
+     const Prefs& prefs() const { return prefs_ ? prefs_->get() : local_prefs_; }
+-    int off_after_s() const { return board::kHosted ? 0 : prefs().screen_off_s; }
++    // host_screen_off(): FunePI's always-on panel needs a timeout too (burn-in); it goes
++    // black (there is no backlight to switch) and a tap wakes it.
++    int off_after_s() const { return board::kHosted && !host_screen_off() ? 0 : prefs().screen_off_s; }
+     int idle_after_min() const { return board::kHosted ? 0 : prefs().idle_min; }
+     void set_background(bool on, int64_t now);
+     bool background() const { return background_; }
+@@ -4963,6 +4965,7 @@ private:
+     bool toast_touch_ = false;
+     fx toast_x_ = 0, toast_y_ = 0;
+     int64_t toast_at_ = 0;
++    bool wake_drop_ = false; // FunePI: the tap that woke the screen, swallowed until it lifts
+     bool off_ = false, black_pending_ = false, black_held_ = false, black_posted_ = false, led_ok_ = false,
+          charge_ok_ = false, speed_ok_ = false;
+     Scheme scheme_want_ = Scheme::Dark;
+diff --git a/player/ui/btstate.cpp b/player/ui/btstate.cpp
+index 1a72dfff..4e54a3c7 100644
+--- a/player/ui/btstate.cpp
++++ b/player/ui/btstate.cpp
+@@ -17,6 +17,14 @@ void set_bt_system(bool on) { bt_system_ = on; }
+ 
+ bool bt_hosted() { return board::kHosted && !bt_system_; }
+ 
++namespace {
++bool host_screen_off_ = false;
++}
++
++void set_host_screen_off(bool on) { host_screen_off_ = on; }
++
++bool host_screen_off() { return board::kHosted && host_screen_off_; }
++
+ 
+ int64_t BtPhone::position_ms(int64_t now) const
+ {
+diff --git a/player/ui/btstate.h b/player/ui/btstate.h
+index e7caa984..cabdc216 100644
+--- a/player/ui/btstate.h
++++ b/player/ui/btstate.h
+@@ -13,6 +13,9 @@ namespace fd {
+ // on a hosted board (FUNEOS_BT_SYSTEM=1), so the UI follows the stack, not the board.
+ void set_bt_system(bool on);
+ bool bt_hosted();
++// FunePI: a hosted board whose own panel needs funeOS's screen-off timer (FUNEOS_SCREEN_OFF=1)
++void set_host_screen_off(bool on);
++bool host_screen_off();
+ 
+ class BtSend;
+ 
+diff --git a/player/ui/settings.cpp b/player/ui/settings.cpp
+index c94dfc05..8c1a9a41 100644
+--- a/player/ui/settings.cpp
++++ b/player/ui/settings.cpp
+@@ -458,7 +458,7 @@ std::vector<SettingsPage::SRow> SettingsPage::listed_rows() const
+     pv = Pivot::Power;
+     if (!host && board::kSleep && info_.sleep_lost)
+         row(Key::SleepLost, "sleep", "did not wake", true);
+-    if (!host)
++    if (!host || host_screen_off()) // FunePI: burn-in timeout for the always-on panel
+         row(Key::ScreenOff, "screen off after", row_minutes(prefs_.screen_off_s), false);
+     std::string sv = info_.sleep_end         ? "end of track"
+                      : info_.sleep_left > 0 ? std::to_string(info_.sleep_left) + " min left"
+-- 
+2.43.0
+

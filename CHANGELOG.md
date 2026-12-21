@@ -2,6 +2,21 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.6.0 (2026-12-21)
+
+### Added
+- **Screen-off settings in settings > display**: **screen off after** (moved from power) and **screen off shows**, black or slideshow.
+- **Slideshow**: when the screen times out it shows the pictures in the music library's **Pictures** folder full screen, in a random order (30 seconds each, `FUNEOS_SLIDE_SECONDS` in `/etc/funeos/funeos.conf`). A tap closes it and goes nowhere else. Only JPEG and PNG files are shown; with none, the screen goes black.
+- **Pictures in the web panel**: the music page has a **pictures** button that opens that folder for uploads; the Music share reaches it too, as `Pictures`.
+
+### Security
+- New Debian packages `imv` and `swayidle` (no CVEs listed for trixie's versions). Pictures are checked by their first bytes and decoded by libjpeg-turbo or libpng; imv also links FreeImage (unfixed CVEs), which is only tried for a file those two reject, and runs inside the player's sandbox.
+
+## 0.5.0 (2026-12-21)
+
+### Added
+- **Screen timeout against burn-in.** The always-on panel now goes black after **settings > power > screen off after** (5 minutes without a touch by default; 10 seconds to 30 minutes, or never), and a tap wakes it without pressing anything underneath. While music plays, funeOS's moving now-playing screensaver shows first. funeOS's desktop build leaves this to a desktop, so the Pi had none.
+
 ## 0.4.6 (2026-12-21)
 
 ### Fixed

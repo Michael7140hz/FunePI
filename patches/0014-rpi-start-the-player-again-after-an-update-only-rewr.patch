@@ -1,7 +1,7 @@
 From 27e9f8afb554c2366d10342a21664cce64ab16ed Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 10:23:26 -0600
-Subject: [PATCH 14/23] rpi: start the player again after an update; only
+Subject: [PATCH 14/25] rpi: start the player again after an update; only
  rewrite config.txt when it changes
 
 ---

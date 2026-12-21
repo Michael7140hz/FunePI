@@ -1,0 +1,526 @@
+From d273af849ce6cef77666e65ed5bb37640305ca68 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 17:18:06 -0600
+Subject: [PATCH 25/25] rpi: screen-off settings in display, and a picture
+ slideshow
+
+settings > display gets screen off after and screen off shows (black or slideshow) on
+FunePI. Black is funeOS's own timer; for the slideshow funeOS writes the choice to
+$XDG_RUNTIME_DIR/funeos-screen and funeos-session runs swayidle, which starts
+funepi-slides (imv, full screen, the JPEG/PNG pictures in <library>/Pictures) after the
+timeout and closes it on the next touch. The web panel's music page gets a pictures
+button for that folder; the Music share already reaches it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/README.md                       |  26 ++++++++--
+ build/rpi/admin/cockpit/funepi/funepi.js  |  13 +++++
+ build/rpi/admin/cockpit/funepi/index.html |   1 +
+ build/rpi/files/black.png                 | Bin 0 -> 69 bytes
+ build/rpi/files/funeos-session            |  27 +++++++++++
+ build/rpi/files/funeos.conf               |   5 ++
+ build/rpi/files/funepi-slides             |  55 ++++++++++++++++++++++
+ build/rpi/install.sh                      |  11 ++++-
+ player/ui/app.cpp                         |  18 +++++++
+ player/ui/app.h                           |   8 +++-
+ player/ui/datatable.cpp                   |   1 +
+ player/ui/prefs.cpp                       |   4 ++
+ player/ui/prefs.h                         |   3 +-
+ player/ui/rowdesc.cpp                     |   5 ++
+ player/ui/settings.cpp                    |  14 +++++-
+ player/ui/settings.h                      |   1 +
+ 16 files changed, 182 insertions(+), 10 deletions(-)
+ create mode 100644 build/rpi/files/black.png
+ create mode 100755 build/rpi/files/funepi-slides
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index 96da0d13..113207ed 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -42,11 +42,18 @@ boot → systemd: funeos.service (user "funeos", tty7 brought to the front, logi
+   is masked, because two stacks can't share the adapter. Pairings are kept in
+   `/var/lib/funeos-bt`. Pair headphones or speakers from funeOS's Bluetooth page; music goes to them while they're connected. Its **settings** tab switches Bluetooth off.
+ * **Screen timeout**: an always-on panel can burn in, so FunePI turns on funeOS's own
+-  screen-off timer, which the desktop build leaves to the desktop: after **settings >
+-  power > screen off after** (default 5 minutes without a touch) the screen goes black,
+-  and a tap wakes it (that tap does nothing else). While music plays, funeOS's moving
+-  now-playing screensaver comes first. HDMI panels have no backlight the Pi can switch,
+-  so "off" is a black picture.
++  screen-off timer, which the desktop build leaves to the desktop. Both settings are in
++  funeOS's **settings > display**: **screen off after** (default 5 minutes without a
++  touch; never, or 10 seconds to 30 minutes) and **screen off shows**:
++  * **black**: funeOS draws a black screen (HDMI panels have no backlight the Pi can
++    switch); while music plays its moving now-playing screensaver comes first.
++  * **slideshow**: the pictures in the music library's **Pictures** folder (JPEG or PNG,
++    in a random order, `FUNEOS_SLIDE_SECONDS` each, 30 by default), shown full screen by
++    `imv` on top of funeOS; `swayidle` starts it after the timeout and closes it on the
++    next touch. Add pictures with the web panel (**music > pictures**) or the Music
++    share. With no pictures it shows black.
++
++  Either way a tap wakes the screen and does nothing else.
+ * **No network**: this build has funeOS networking compiled out (`FD_NET=0`), and the
+   service can't open internet sockets at all (`RestrictAddressFamilies`).
+ * **Web panel**: a separate admin console (Cockpit with FunePI pages) on
+@@ -281,6 +288,15 @@ installed; remove them with apt if you don't need them.
+   don't reach with outside data.
+ * Pair only devices you own, and turn Bluetooth off in funeOS when you don't use it.
+ 
++### Slideshow
++
++* `imv` (4.5.0 in trixie, no CVEs listed) and `swayidle` (1.8.0, none listed) come from
++  Debian. imv decodes JPEG with libjpeg-turbo and PNG with libpng (both Debian-maintained);
++  the script only hands it files whose first bytes are JPEG or PNG. Trixie's imv also
++  links FreeImage, which has unfixed CVEs and is only tried for a file those two reject.
++  The pictures are your own uploads, and imv runs as the player's account inside its
++  sandbox (no network).
++
+ ### Web panel and Music share
+ 
+ * **Home network only**: `funepi-firewall` drops connections to ports 9090 and 445 from
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.js b/build/rpi/admin/cockpit/funepi/funepi.js
+index 36f55f6b..6080565e 100644
+--- a/build/rpi/admin/cockpit/funepi/funepi.js
++++ b/build/rpi/admin/cockpit/funepi/funepi.js
+@@ -192,8 +192,12 @@ async function loadMusic(path = state.path) {
+     $("folders").replaceChildren(...folders.map(drawTile));
+     $("files").replaceChildren(...files.map((f, i) => drawRow(f, i)));
+     $("empty").hidden = r.items.length > 0 && !r.drive_missing;
++    const pics = state.path === "Pictures";
+     if (r.drive_missing) $("empty").textContent = "the music drive isn't connected. plug it in, or switch back to the sd card in system > music storage.";
++    else if (pics) $("empty").textContent = "no pictures yet. add JPEG or PNG pictures here; when the screen times out it shows them as a slideshow (on the player: settings > display > screen off shows).";
+     else $("empty").textContent = "nothing here yet. add music, or drop a folder of albums onto this page.";
++    $("btn-add-files").textContent = pics ? "add pictures" : "add music";
++    $("pick-files").accept = pics ? ".jpg,.jpeg,.png" : MUSIC_ACCEPT;
+     for (const b of ["btn-add-files", "btn-add-folder", "btn-new-folder"]) $(b).disabled = !r.writable || r.drive_missing;
+     loadUsage();
+ }
+@@ -252,6 +256,14 @@ async function deleteItem(rel, name, folder) {
+     loadMusic();
+ }
+ 
++const MUSIC_ACCEPT = ".mp3,.flac,.wav,.aif,.aiff,.aifc,.caf,.m4a,.mp4,.m4b,.alac,.aac,.ogg,.oga,.opus,.wv,.jpg,.jpeg,.png,.webp,.lrc,.cue";
++
++/* the screen-off slideshow reads <library>/Pictures */
++async function openPictures() {
++    try { await run(["music-mkdir", "", "Pictures"]); } catch (e) { /* already there */ }
++    loadMusic("Pictures");
++}
++
+ async function newFolder() {
+     const name = await dialog({ title: "new folder", text: "for an artist or an album", ok: "create", input: "" });
+     if (!name) return;
+@@ -376,6 +388,7 @@ function initMusic() {
+     $("btn-add-files").addEventListener("click", () => $("pick-files").click());
+     $("btn-add-folder").addEventListener("click", () => $("pick-folder").click());
+     $("btn-new-folder").addEventListener("click", newFolder);
++    $("btn-pictures").addEventListener("click", openPictures);
+     $("queue-hide").addEventListener("click", () => {
+         $("queue").hidden = true;
+         if (!queue.running) { $("queue-list").replaceChildren(); Object.assign(queue, { done: 0, total: 0, sent: 0, bytes: 0 }); }
+diff --git a/build/rpi/admin/cockpit/funepi/index.html b/build/rpi/admin/cockpit/funepi/index.html
+index 2038bde0..777af553 100644
+--- a/build/rpi/admin/cockpit/funepi/index.html
++++ b/build/rpi/admin/cockpit/funepi/index.html
+@@ -130,6 +130,7 @@
+                     <button class="btn" id="btn-add-files">add music</button>
+                     <button class="btn" id="btn-add-folder">add folder</button>
+                     <button class="btn ghost" id="btn-new-folder">new folder</button>
++                    <button class="btn ghost" id="btn-pictures" title="pictures for the screen-off slideshow">pictures</button>
+                 </div>
+                 <input type="file" id="pick-files" multiple hidden
+                        accept=".mp3,.flac,.wav,.aif,.aiff,.aifc,.caf,.m4a,.mp4,.m4b,.alac,.aac,.ogg,.oga,.opus,.wv,.jpg,.jpeg,.png,.webp,.lrc,.cue">
+diff --git a/build/rpi/files/black.png b/build/rpi/files/black.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..7be1dadaaeacd5a2e00c0272002f459b0ea12136
+GIT binary patch
+literal 69
+zcmeAS@N?(olHy`uVBq!ia0y~yVBi2@4kiW$2Jc+WI}8jAJf1F&Ar*6y6C~sq7#L14
+WFs^kdQ(|CXVDNPHb6Mw<&;$U5U=1(;
+
+literal 0
+HcmV?d00001
+
+diff --git a/build/rpi/files/funeos-session b/build/rpi/files/funeos-session
+index 11be855e..6291de89 100755
+--- a/build/rpi/files/funeos-session
++++ b/build/rpi/files/funeos-session
+@@ -2,6 +2,7 @@
+ # funeOS session for the Raspberry Pi build. cage runs this as its one client:
+ #  1. rotate the panel to portrait with wlr-randr (before funeOS maps its window),
+ #     and keep it so when the panel is unplugged and plugged back in,
++#     and run the screen-off slideshow when settings say so,
+ #  2. find the DAC HAT, point ALSA "funeos" at PipeWire and PipeWire at the DAC,
+ #  3. exec funeOS.
+ # Settings come from /etc/funeos/funeos.conf through the systemd unit.
+@@ -57,10 +58,36 @@ fi
+ # A panel unplugged and plugged back in (or switched off and on) comes back as a new
+ # output at its defaults: not rotated, its own mode. Watch for that and set it up again.
+ # Ends when cage does (wlr-randr can no longer connect).
++# Screen-off slideshow: funeOS writes what the timed-out screen shows to
++# $XDG_RUNTIME_DIR/funeos-screen ("black SECONDS" or "slides SECONDS"). For black funeOS
++# times out itself; for the slideshow swayidle does, running funepi-slides.
++saver_cfg=
++saver_pid=
++saver_sync() {
++    cfg=$(cat "${XDG_RUNTIME_DIR:-/nonexistent}/funeos-screen" 2>/dev/null)
++    [ "$cfg" != "$saver_cfg" ] || return 0
++    saver_cfg=$cfg
++    if [ -n "$saver_pid" ]; then
++        kill "$saver_pid" 2>/dev/null
++        saver_pid=
++        /opt/funeos/bin/funepi-slides stop
++    fi
++    # shellcheck disable=SC2086 # "MODE SECONDS"
++    set -- $cfg
++    case ${2:-} in '' | *[!0-9]*) return 0 ;; esac
++    if [ "${1:-}" = slides ] && [ "$2" -gt 0 ]; then
++        swayidle timeout "$2" '/opt/funeos/bin/funepi-slides start' \
++            resume '/opt/funeos/bin/funepi-slides stop' >/dev/null 2>&1 &
++        saver_pid=$!
++        log "screen off: slideshow after $2 s without a touch"
++    fi
++}
++
+ watch_display() {
+     set +e
+     fails=0
+     while sleep 2; do
++        saver_sync
+         if ! all=$(wlr-randr 2>/dev/null); then
+             fails=$((fails + 1))           # cage gone (or busy): stop after a few tries
+             [ "$fails" -lt 3 ] || exit 0
+diff --git a/build/rpi/files/funeos.conf b/build/rpi/files/funeos.conf
+index bea96b89..ae21a843 100644
+--- a/build/rpi/files/funeos.conf
++++ b/build/rpi/files/funeos.conf
+@@ -15,6 +15,11 @@ FUNEOS_OUTPUT=
+ # mode). Set by the web panel's display mode together with the kernel's video= setting.
+ FUNEOS_MODE=
+ 
++# Seconds each picture shows in the screen-off slideshow (5 to 3600). The slideshow itself is
++# turned on in funeOS: settings > display > screen off shows. Pictures go in the Pictures
++# folder of the music library (web panel: music > pictures, or the Music share).
++FUNEOS_SLIDE_SECONDS=30
++
+ # ALSA card id of the DAC HAT (empty = detect Boss/Katana, see /proc/asound/cards).
+ FUNEOS_CARD=
+ 
+diff --git a/build/rpi/files/funepi-slides b/build/rpi/files/funepi-slides
+new file mode 100755
+index 00000000..5c645adb
+--- /dev/null
++++ b/build/rpi/files/funepi-slides
+@@ -0,0 +1,55 @@
++#!/bin/sh
++# funepi-slides start|stop: the screen-off slideshow (FunePI).
++# swayidle (started by funeos-session when settings > display > screen off shows is
++# "slideshow") runs "start" when the screen times out and "stop" on the next touch.
++# Pictures: JPEG and PNG files in <library>/Pictures, checked by their first bytes, shown
++# full screen in a random order by imv (the tap that wakes it lands on imv, not funeOS).
++set -u
++log() { echo "funepi-slides: $*" >&2; }
++
++run=${XDG_RUNTIME_DIR:-}
++if [ -z "$run" ] || [ ! -d "$run" ]; then log "no XDG_RUNTIME_DIR"; exit 1; fi
++pidf=$run/funepi-slides.pid
++list=$run/funepi-slides.list
++dir=${FUNEOS_LIBRARY:-/var/lib/funeos/music}/Pictures
++secs=${FUNEOS_SLIDE_SECONDS:-30}
++case $secs in '' | *[!0-9]*) secs=30 ;; esac
++[ "$secs" -ge 5 ] 2>/dev/null || secs=5
++[ "$secs" -le 3600 ] || secs=3600
++
++running() { [ -f "$pidf" ] && kill -0 "$(cat "$pidf" 2>/dev/null)" 2>/dev/null; }
++
++case ${1:-} in
++start)
++    running && exit 0
++    : > "$list"
++    if [ -d "$dir" ]; then
++        # the extension says picture and the first bytes agree: JPEG (FF D8 FF) or PNG
++        find "$dir" -maxdepth 2 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) -size -32M |
++            while IFS= read -r f; do
++                m=$(head -c 8 "$f" 2>/dev/null | od -An -tx1 | tr -d ' \n')
++                case $m in ffd8ff* | 89504e470d0a1a0a) printf '%s\n' "$f" ;; esac
++            done | shuf > "$list"
++    fi
++    n=$(wc -l < "$list")
++    if [ "$n" -eq 0 ]; then
++        echo /opt/funeos/share/black.png > "$list"
++        log "no pictures in $dir; showing black"
++    else
++        log "showing $n pictures from $dir, $secs s each"
++    fi
++    imv-wayland -f -s crop -b 000000 -t "$secs" - < "$list" > /dev/null 2>&1 &
++    echo $! > "$pidf"
++    ;;
++stop)
++    if running; then
++        kill "$(cat "$pidf")" 2>/dev/null
++    fi
++    rm -f "$pidf"
++    ;;
++*)
++    echo "usage: funepi-slides start|stop" >&2
++    exit 2
++    ;;
++esac
++exit 0
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index 62b94f46..a9f65aeb 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -6,6 +6,7 @@
+ # What it changes (undo with build/rpi/uninstall.sh):
+ #   apt packages   cage wlr-randr alsa-utils kbd pipewire pipewire-alsa wireplumber dbus-user-session
+ #                  dbus-daemon python3 (Bluetooth: private bus and the request helper)
++#                  imv swayidle (the screen-off slideshow)
+ #                  (no pipewire-pulse: its PulseAudio layer has open CVEs and funeOS doesn't need it)
+ #   user           system user "funeos" (no password, no login shell)
+ #   files          /opt/funeos, /etc/funeos/funeos.conf, /etc/pam.d/funeos-cage,
+@@ -62,7 +63,7 @@ case $rotate in 90 | 270) ;; *) die "--rotate must be 90 or 270" ;; esac
+ echo "install: packages"
+ apt-get update
+ DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cage wlr-randr alsa-utils kbd \
+-    pipewire pipewire-alsa wireplumber dbus-user-session dbus-daemon python3
++    pipewire pipewire-alsa wireplumber dbus-user-session dbus-daemon python3 imv swayidle
+ 
+ echo "install: user funeos"
+ if ! id funeos >/dev/null 2>&1; then
+@@ -84,7 +85,9 @@ case $(systemctl is-active funeos.service 2>/dev/null) in active | activating |
+ systemctl stop funeos.service 2>/dev/null || true
+ install -d -m 0755 /opt/funeos /opt/funeos/bin
+ install -m 0755 "$stage/bin/funeos" "$stage/bin/funeos-ctl" /opt/funeos/bin/
+-install -m 0755 "$files/funeos-session" /opt/funeos/bin/
++install -m 0755 "$files/funeos-session" "$files/funepi-slides" /opt/funeos/bin/
++install -d -m 0755 /opt/funeos/share
++install -m 0644 "$files/black.png" /opt/funeos/share/black.png
+ for d in fonts fallback licenses; do
+     rm -rf "/opt/funeos/$d"
+     [[ -d $stage/$d ]] && cp -r "$stage/$d" "/opt/funeos/$d"
+@@ -138,6 +141,8 @@ else
+     fi
+     grep -q '^FUNEOS_TOUCH_ROTATE=' /etc/funeos/funeos.conf ||
+         printf '\n# Touch rotation if it differs from the screen: 0, 90, 180 or 270 (empty = same as FUNEOS_ROTATE).\nFUNEOS_TOUCH_ROTATE=\n' >> /etc/funeos/funeos.conf
++    grep -q '^FUNEOS_SLIDE_SECONDS=' /etc/funeos/funeos.conf ||
++        printf '\n# Seconds each picture shows in the screen-off slideshow (5 to 3600).\nFUNEOS_SLIDE_SECONDS=30\n' >> /etc/funeos/funeos.conf
+     grep -q '^FUNEOS_MODE=' /etc/funeos/funeos.conf ||
+         printf '\n# Screen mode for the player, like 1024x600@60 (empty = the panel'"'"'s preferred mode).\nFUNEOS_MODE=\n' >> /etc/funeos/funeos.conf
+     grep -q '^FUNEOS_LOG_INFO=' /etc/funeos/funeos.conf ||
+@@ -146,6 +151,8 @@ fi
+ install -d -o funeos -g funeos -m 0750 /var/lib/funeos
+ # a music drive mounted here (set up in the web panel) keeps its own ownership
+ mountpoint -q /var/lib/funeos/music || install -d -o funeos -g funeos -m 2770 /var/lib/funeos/music
++# the screen-off slideshow's pictures (also reachable through the Music share and the web panel)
++[ -d /var/lib/funeos/music/Pictures ] || install -d -o funeos -g funeos -m 2775 /var/lib/funeos/music/Pictures 2>/dev/null || true
+ install -d -o funeos -g funeos -m 0700 /var/lib/funeos/data
+ 
+ echo "install: touch rotation (from funeos.conf, screen at $rotate)"
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index 4ee379fa..7b6fd2d2 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -12369,6 +12369,23 @@ int64_t App::code_end(int64_t now) const
+     return end;
+ }
+ 
++// FunePI: tell the session what the timed-out screen shows, "black SECONDS" or "slides SECONDS",
++// in $XDG_RUNTIME_DIR/funeos-screen; it runs the slideshow (an image viewer on top) itself.
++void App::host_screen_note()
++{
++    if (!host_screen_off())
++        return;
++    std::string want = std::string(prefs().off_slides ? "slides " : "black ") + std::to_string(prefs().screen_off_s) + "\n";
++    if (want == host_note_)
++        return;
++    const char* run = getenv("XDG_RUNTIME_DIR");
++    if (!run || !*run)
++        return;
++    std::string path = std::string(run) + "/funeos-screen";
++    if (write_atomic(path, want.data(), want.size(), "", 0644))
++        host_note_ = want;
++}
++
+ bool App::screen_hold(int64_t now) const { return lyrics_hold() || code_end(now) >= 0; }
+ 
+ void App::saver_strings(std::string& title, std::string& artist, std::string& album) const
+@@ -28452,6 +28469,7 @@ void App::tick_at(int64_t now)
+     }
+     if (status_shown() || style_on())
+         status_refresh(now);
++    host_screen_note();
+     int64_t off_ms = (int64_t)off_after_s() * 1000;
+     if (!off_ && !po_ && off_ms > 0 && now - screen_off_from() >= off_ms && !screen_hold(now))
+         screen_off(now);
+diff --git a/player/ui/app.h b/player/ui/app.h
+index 2d597e76..526b81a4 100644
+--- a/player/ui/app.h
++++ b/player/ui/app.h
+@@ -1638,7 +1638,13 @@ public:
+     const Prefs& prefs() const { return prefs_ ? prefs_->get() : local_prefs_; }
+     // host_screen_off(): FunePI's always-on panel needs a timeout too (burn-in); it goes
+     // black (there is no backlight to switch) and a tap wakes it.
+-    int off_after_s() const { return board::kHosted && !host_screen_off() ? 0 : prefs().screen_off_s; }
++    // In slideshow mode the session's idle watcher times the screen out (host_screen_note()).
++    int off_after_s() const
++    {
++        return board::kHosted && (!host_screen_off() || prefs().off_slides) ? 0 : prefs().screen_off_s;
++    }
++    void host_screen_note();
++    std::string host_note_;
+     int idle_after_min() const { return board::kHosted ? 0 : prefs().idle_min; }
+     void set_background(bool on, int64_t now);
+     bool background() const { return background_; }
+diff --git a/player/ui/datatable.cpp b/player/ui/datatable.cpp
+index bca1e4dc..d35f892a 100644
+--- a/player/ui/datatable.cpp
++++ b/player/ui/datatable.cpp
+@@ -76,6 +76,7 @@ const std::vector<DataKey>& data_keys()
+         {"navButton", U},
+         {"gestures", U},
+         {"kanaKeys", U},
++        {"screenOffShows", U},
+         {"artists", U},
+         {"playThrough", U},
+         {"resume", U},
+diff --git a/player/ui/prefs.cpp b/player/ui/prefs.cpp
+index 01ac77f8..e409eac4 100644
+--- a/player/ui/prefs.cpp
++++ b/player/ui/prefs.cpp
+@@ -437,6 +437,7 @@ std::string prefs_text(const Prefs& p)
+     kv("navButton", kNavButtonWords[(int)p.nav_button]);
+     kv("gestures", p.gestures ? "on" : "off");
+     kv("kanaKeys", p.kana_keys ? "on" : "off");
++    kv("screenOffShows", p.off_slides ? "slideshow" : "black");
+     kv("artists", kArtistsBy[(int)p.artists]);
+     kv("playThrough", kPlayThrough[(int)p.play_through]);
+     kv("resume", kResumes[(int)p.resume]);
+@@ -826,6 +827,9 @@ Prefs parse_prefs(const std::string& text, PrefsRead* read)
+         } else if (k == "kanaKeys") {
+             if (v == "on" || v == "off")
+                 p.kana_keys = v == "on";
++        } else if (k == "screenOffShows") {
++            if (v == "slideshow" || v == "black")
++                p.off_slides = v == "slideshow";
+         } else if (k == "led") {
+             for (LedLevel l : {LedLevel::Off, LedLevel::Low, LedLevel::Mid, LedLevel::High})
+                 if (*board::kLed && v == led_word(l))
+diff --git a/player/ui/prefs.h b/player/ui/prefs.h
+index 544470c0..4594c3d4 100644
+--- a/player/ui/prefs.h
++++ b/player/ui/prefs.h
+@@ -117,6 +117,7 @@ struct Prefs {
+     NavButton nav_button = NavButton::Play;
+     bool gestures = false;
+     bool kana_keys = false;
++    bool off_slides = false; // FunePI: the timed-out screen shows the Pictures slideshow, not black
+     ArtistsBy artists = ArtistsBy::Album;
+     PlayThrough play_through = PlayThrough::Off;
+     UsbMode usb_mode = UsbMode::Prompt;
+@@ -163,7 +164,7 @@ struct Prefs {
+     bool operator==(const Prefs& o) const
+     {
+         return output_priority == o.output_priority && volume_step == o.volume_step && accent_hue == o.accent_hue && accent_off == o.accent_off && background == o.background && ui_style == o.ui_style && color_scheme == o.color_scheme && brightness == o.brightness && wb == o.wb &&
+-               saver_mode == o.saver_mode && screen_off_s == o.screen_off_s && idle_min == o.idle_min && when_idle == o.when_idle && charge_limit == o.charge_limit && charge_speed == o.charge_speed &&
++               saver_mode == o.saver_mode && screen_off_s == o.screen_off_s && off_slides == o.off_slides && idle_min == o.idle_min && when_idle == o.when_idle && charge_limit == o.charge_limit && charge_speed == o.charge_speed &&
+                lock_knob == o.lock_knob && power_menu == o.power_menu && off_keys == o.off_keys && hold == o.hold && swap_keys == o.swap_keys && fourth_key == o.fourth_key && boot_logo == o.boot_logo && remote == o.remote && artists == o.artists && play_through == o.play_through &&
+                clock == o.clock && battery_percent == o.battery_percent && status_volume == o.status_volume && screen_lock == o.screen_lock && saver_lyrics_scene == o.saver_lyrics_scene && saver_blur == o.saver_blur && quickplay == o.quickplay &&
+                artist_photo == o.artist_photo && lyrics_style == o.lyrics_style && no_synced == o.no_synced && mv_style == o.mv_style && mv_random == o.mv_random && nav_bar == o.nav_bar && nav_order == o.nav_order && nav_button == o.nav_button && gestures == o.gestures && kana_keys == o.kana_keys && usb_mode == o.usb_mode && usb_feedback == o.usb_feedback && usb_debug == o.usb_debug && usb_output == o.usb_output && eq[0] == o.eq[0] && eq[1] == o.eq[1] && eq_graphic[0] == o.eq_graphic[0] &&
+diff --git a/player/ui/rowdesc.cpp b/player/ui/rowdesc.cpp
+index 92b53106..ba58e88b 100644
+--- a/player/ui/rowdesc.cpp
++++ b/player/ui/rowdesc.cpp
+@@ -214,6 +214,11 @@ RowDesc desc(K k, BtRole role)
+                      {"ORIGINAL", "RAIL", "FLOOD", "STRIP", "STRIP DARK"});
+     case K::ColorScheme:
+         return words("colorScheme", kind::choice, true, {"teal", "red"}, {"TEAL", "RED"});
++    case K::OffShows: {
++        RowDesc d = words("screenOffShows", kind::choice, true, {"black", "slideshow"}, {"BLACK", "SLIDESHOW"});
++        d.flags = {flag::boardOnly};
++        return d;
++    }
+     case K::Background: {
+         RowDesc d = words("background", kind::choice, true, {"gray", "black"}, {"GRAY", "BLACK"});
+         d.flags = {flag::boardOnly};
+diff --git a/player/ui/settings.cpp b/player/ui/settings.cpp
+index 8c1a9a41..75058510 100644
+--- a/player/ui/settings.cpp
++++ b/player/ui/settings.cpp
+@@ -265,6 +265,7 @@ bool SettingsPage::editable(const SRow& r) const
+     case Key::UiStyle:
+     case Key::ColorScheme:
+     case Key::Background:
++    case Key::OffShows:
+     case Key::Accent:
+     case Key::Saver:
+     case Key::ScreenOff:
+@@ -425,6 +426,10 @@ std::vector<SettingsPage::SRow> SettingsPage::listed_rows() const
+     }
+     if (board::kBackgroundRow)
+         row(Key::Background, "background", kBackgroundNames[(int)prefs_.background], false);
++    if (host_screen_off()) { // FunePI: burn-in timeout for the always-on panel
++        row(Key::ScreenOff, "screen off after", row_minutes(prefs_.screen_off_s), false);
++        row(Key::OffShows, "screen off shows", prefs_.off_slides ? "slideshow" : "black", false);
++    }
+     row(Key::Accent, "accent", "", false);
+     out.back().swatch = true;
+     if (!host && board::kBootLogo)
+@@ -458,7 +463,7 @@ std::vector<SettingsPage::SRow> SettingsPage::listed_rows() const
+     pv = Pivot::Power;
+     if (!host && board::kSleep && info_.sleep_lost)
+         row(Key::SleepLost, "sleep", "did not wake", true);
+-    if (!host || host_screen_off()) // FunePI: burn-in timeout for the always-on panel
++    if (!host)
+         row(Key::ScreenOff, "screen off after", row_minutes(prefs_.screen_off_s), false);
+     std::string sv = info_.sleep_end         ? "end of track"
+                      : info_.sleep_left > 0 ? std::to_string(info_.sleep_left) + " min left"
+@@ -1080,6 +1085,7 @@ SettingsPage::RowKind SettingsPage::row_kind(Key k) const
+     case Key::UiStyle:
+     case Key::ColorScheme:
+     case Key::Background:
++    case Key::OffShows:
+     case Key::Artists:
+     case Key::PlayThrough:
+     case Key::SwapKeys:
+@@ -1176,6 +1182,7 @@ std::vector<int> SettingsPage::codes(Key k) const
+     case Key::BootLogo:
+     case Key::ColorScheme:
+     case Key::Background:
++    case Key::OffShows:
+     case Key::MinorUpdates:
+         n = 2;
+         break;
+@@ -1278,6 +1285,8 @@ int SettingsPage::get(Key k, const Prefs& p) const
+         return (int)p.color_scheme;
+     case Key::Background:
+         return (int)p.background;
++    case Key::OffShows:
++        return p.off_slides ? 1 : 0;
+     case Key::Hold:
+         return (int)p.hold;
+     case Key::UsbMode:
+@@ -1449,6 +1458,9 @@ void SettingsPage::put(Key k, Prefs& p, int v) const
+     case Key::Background:
+         p.background = v ? Background::Black : Background::Gray;
+         break;
++    case Key::OffShows:
++        p.off_slides = v != 0;
++        break;
+     case Key::Hold:
+         p.hold = (HoldLock)v;
+         break;
+diff --git a/player/ui/settings.h b/player/ui/settings.h
+index 380fc477..8a4f9317 100644
+--- a/player/ui/settings.h
++++ b/player/ui/settings.h
+@@ -252,6 +252,7 @@ public:
+         OnlinePhotos,
+         UiStyle,
+         ColorScheme,
++        OffShows,
+         Count
+     };
+     enum class Pivot : uint8_t { Output, Effects, Library, Display, Screens, Power, Connect, System, Count };
+-- 
+2.43.0
+
