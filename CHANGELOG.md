@@ -2,6 +2,11 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.4.5 (2026-12-21)
+
+### Fixed
+- The display mode setting (for a shimmering screen) only reached the text console. The player's compositor picks the panel's own mode and ignores the kernel's `video=` setting, so the shimmer could come back after a reboot or an update. The setting now also sets the player's screen (`FUNEOS_MODE` in `/etc/funeos/funeos.conf`), and the player's log names the mode actually in use (`funeos-session: screen …`).
+
 ## 0.4.4 (2026-12-21)
 
 ### Changed

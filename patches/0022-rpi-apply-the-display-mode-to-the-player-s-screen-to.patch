@@ -1,0 +1,181 @@
+From 87c7beea96362d043d12e49a568d04f88d467562 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 13:00:24 -0600
+Subject: [PATCH 22/22] rpi: apply the display mode to the player's screen too
+ (FUNEOS_MODE)
+
+cage picks the panel's preferred mode and ignores the kernel's video= setting, so the
+web panel's display mode only reached the console. funeos-session now sets FUNEOS_MODE
+with wlr-randr (a listed mode, else a computed one) and logs the mode in use; the
+helper writes it together with video=.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/README.md                       | 14 +++++++++++
+ build/rpi/admin/cockpit/funepi/index.html |  5 +++-
+ build/rpi/admin/funepi-helper             | 30 ++++++++++++++---------
+ build/rpi/files/funeos-session            | 20 +++++++++++++++
+ build/rpi/files/funeos.conf               |  3 +++
+ build/rpi/install.sh                      |  2 ++
+ 6 files changed, 62 insertions(+), 12 deletions(-)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index d2e32072..4167fd54 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -199,6 +199,20 @@ The web panel's player section and setup change these for you. By hand: edit
+   ```
+ 
+   Run it once only, and keep the file on one line. If it still shimmers, use `@50`.
++
++  That covers the console. The player's compositor (cage) picks its own mode and ignores
++  `video=`, so the player's screen also needs `FUNEOS_MODE=1024x600@50` (or `@60`) in
++  `/etc/funeos/funeos.conf`; the web panel's display mode sets both. To see what is really
++  in use:
++
++  ```sh
++  tr ' ' '\n' < /proc/cmdline | grep video=                                  # console, this boot
++  journalctl -b _UID=$(id -u funeos) | grep -E 'funeos-session: screen|Modesetting'   # player
++  ```
++
++  The `funeos-session: screen` line ends with the mode marked `current`. `@60` is the
++  panel's own 59.8 Hz mode, so it only changes anything if the panel was picked differently;
++  `@50` is a computed mode the panel doesn't list, which some panels need.
+ * **No sound**: `aplay -l` should list `BossDAC` (Boss) or the Katana. Check that the
+   funeOS block is at the end of `/boot/firmware/config.txt` and that nothing else
+   loads an audio overlay. The log shows the chosen card: `journalctl -u funeos -b`.
+diff --git a/build/rpi/admin/cockpit/funepi/index.html b/build/rpi/admin/cockpit/funepi/index.html
+index 02cc3b27..2038bde0 100644
+--- a/build/rpi/admin/cockpit/funepi/index.html
++++ b/build/rpi/admin/cockpit/funepi/index.html
+@@ -181,7 +181,10 @@
+                     <p class="note">if the screen shimmers or shifts sideways, pick the panel's own size, for example
+                         1024x600 at 60 hz (or 50 hz). this is the same as adding
+                         <code id="mode-cmd">video=HDMI-A-1:1024x600@60</code> to the end of the single line in
+-                        <code>/boot/firmware/cmdline.txt</code>, and takes effect after a restart.</p>
++                        <code>/boot/firmware/cmdline.txt</code> for the console, plus <code>FUNEOS_MODE</code> for the
++                        player's screen (the player picks its own mode otherwise), and takes effect after a restart.
++                        <strong>system &gt; logs</strong> then shows the mode in use on the line starting
++                        <code>funeos-session: screen</code>.</p>
+                     <label class="field">touch
+                         <select name="touch">
+                             <option value="">same as the screen</option>
+diff --git a/build/rpi/admin/funepi-helper b/build/rpi/admin/funepi-helper
+index 1aa5f831..866b3161 100755
+--- a/build/rpi/admin/funepi-helper
++++ b/build/rpi/admin/funepi-helper
+@@ -69,6 +69,7 @@ SETTINGS = {
+     "FUNEOS_CARD": re.compile(r"[A-Za-z0-9_]{0,32}"),
+     "FUNEOS_VOLUME_CTL": re.compile(r"[A-Za-z0-9 ]{0,40}"),
+     "FUNEOS_TOUCH_ROTATE": re.compile(r"(|0|90|180|270)"),
++    "FUNEOS_MODE": re.compile(r"(|[0-9]{3,4}x[0-9]{3,4}@[0-9]{2,3})"),
+ }
+ UNITS = {"funepi-os-upgrade", "funepi-funeos-update", "funepi-storage"}
+ 
+@@ -916,7 +917,7 @@ def cmd_display_modes():
+             mm = re.fullmatch(r"video=([A-Za-z0-9-]+):(\S+)", tok)
+             if mm:
+                 current[mm.group(1)] = mm.group(2)
+-    out({"outputs": outs, "current": current})
++    out({"outputs": outs, "current": current, "player": read_conf(CONF).get("FUNEOS_MODE", "")})
+ 
+ 
+ def cmd_set_display_mode(output, mode):
+@@ -939,16 +940,23 @@ def cmd_set_display_mode(output, mode):
+     if mode != "auto":
+         toks.append("video=%s:%s" % (output, mode))
+     new = " ".join(toks) + "\n"
+-    if new == text:
+-        out({"ok": True, "changed": False})
+-        return
+-    shutil.copy2(p, p + ".funepi-bak")
+-    tmp = p + ".funepi-new"
+-    with open(tmp, "w", encoding="utf-8") as f:
+-        f.write(new)
+-    os.replace(tmp, p)
+-    open("/run/reboot-required", "a").close()
+-    out({"ok": True, "changed": True, "reboot": True})
++    changed = False
++    if new != text:
++        shutil.copy2(p, p + ".funepi-bak")
++        tmp = p + ".funepi-new"
++        with open(tmp, "w", encoding="utf-8") as f:
++            f.write(new)
++        os.replace(tmp, p)
++        changed = True
++    # The kernel's video= only covers the console: cage picks its own mode, so the player
++    # session sets this one with wlr-randr (funeos-session).
++    want = "" if mode == "auto" else mode
++    if read_conf(CONF).get("FUNEOS_MODE", "") != want:
++        write_conf({"FUNEOS_MODE": want})
++        changed = True
++    if changed:
++        open("/run/reboot-required", "a").close()
++    out({"ok": True, "changed": changed, "reboot": changed})
+ 
+ 
+ def cmd_setup_done():
+diff --git a/build/rpi/files/funeos-session b/build/rpi/files/funeos-session
+index f51ea238..92880a02 100755
+--- a/build/rpi/files/funeos-session
++++ b/build/rpi/files/funeos-session
+@@ -18,9 +18,29 @@ if [ -z "$out" ]; then
+     out=$(wlr-randr 2>/dev/null | awk '/^[^ \t]/ {print $1; exit}')
+ fi
+ if [ -n "$out" ]; then
++    # Screen mode for the player. cage picks the panel's preferred mode itself and does not
++    # read the kernel's video= setting, so a forced mode (FUNEOS_MODE, set with the web panel's
++    # display mode) is applied here too: a listed mode first, else a computed (CVT) one.
++    mode=${FUNEOS_MODE:-}
++    if [ -n "$mode" ]; then
++        if ! printf '%s' "$mode" | grep -Eq '^[0-9]{3,4}x[0-9]{3,4}@[0-9]{2,3}$'; then
++            log "FUNEOS_MODE=$mode, want WIDTHxHEIGHT@HZ like 1024x600@60; left the panel's own mode"
++        elif wlr-randr --output "$out" --mode "${mode}Hz" 2>/dev/null ||
++            wlr-randr --output "$out" --mode "${mode%@*}@$(wlr-randr --output "$out" 2>/dev/null |
++                awk -v s="${mode%@*} px, " -v r="${mode#*@}" 'index($0, s) { split($0, a, ", "); hz = a[2] + 0
++                    if (int(hz + 0.5) == r) { printf "%.6f", hz; exit } }')Hz" 2>/dev/null; then
++            log "screen mode $mode set"
++        elif wlr-randr --output "$out" --custom-mode "${mode}Hz"; then
++            log "screen mode $mode set as a custom (CVT) mode, the panel does not list it"
++        else
++            log "wlr-randr could not set mode $mode on $out"
++        fi
++    fi
+     if ! wlr-randr --output "$out" --transform "$ROTATE"; then
+         log "wlr-randr could not rotate $out"
+     fi
++    now=$(wlr-randr --output "$out" 2>/dev/null | awk '/current/ { sub(/^[ \t]+/, ""); print; exit }')
++    log "screen $out: ${now:-mode unknown}, rotated $ROTATE"
+ else
+     log "no Wayland output found to rotate"
+ fi
+diff --git a/build/rpi/files/funeos.conf b/build/rpi/files/funeos.conf
+index c1805b74..bea96b89 100644
+--- a/build/rpi/files/funeos.conf
++++ b/build/rpi/files/funeos.conf
+@@ -11,6 +11,9 @@ FUNEOS_TOUCH_ROTATE=
+ 
+ # Wayland output to rotate (empty = first connected one, e.g. HDMI-A-1 or DSI-1).
+ FUNEOS_OUTPUT=
++# Screen mode for the player, like 1024x600@60 or 1024x600@50 (empty = the panel's preferred
++# mode). Set by the web panel's display mode together with the kernel's video= setting.
++FUNEOS_MODE=
+ 
+ # ALSA card id of the DAC HAT (empty = detect Boss/Katana, see /proc/asound/cards).
+ FUNEOS_CARD=
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index 1b350c6a..62b94f46 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -138,6 +138,8 @@ else
+     fi
+     grep -q '^FUNEOS_TOUCH_ROTATE=' /etc/funeos/funeos.conf ||
+         printf '\n# Touch rotation if it differs from the screen: 0, 90, 180 or 270 (empty = same as FUNEOS_ROTATE).\nFUNEOS_TOUCH_ROTATE=\n' >> /etc/funeos/funeos.conf
++    grep -q '^FUNEOS_MODE=' /etc/funeos/funeos.conf ||
++        printf '\n# Screen mode for the player, like 1024x600@60 (empty = the panel'"'"'s preferred mode).\nFUNEOS_MODE=\n' >> /etc/funeos/funeos.conf
+     grep -q '^FUNEOS_LOG_INFO=' /etc/funeos/funeos.conf ||
+         printf '\n# Troubleshooting: 1 writes the detailed funeOS log to the journal (see README, Troubleshooting).\nFUNEOS_LOG_INFO=0\n' >> /etc/funeos/funeos.conf
+ fi
+-- 
+2.43.0
+
