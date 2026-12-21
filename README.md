@@ -43,6 +43,8 @@ Follow the **[SD card setup guide](docs/setup-guide.md)**. In short: flash Raspb
 
 At boot, systemd starts `cage` (a minimal Wayland compositor for one app) as a locked `funeos` user. A launcher turns the panel to portrait with `wlr-randr`, finds the DAC, and starts funeOS. Audio goes through PipeWire to the DAC, the same way funeOS's own PC build plays; PipeWire switches the DAC to each track's own sample rate instead of resampling. It is touch-first: funeOS only takes touch input, and the installer hides the compositor's mouse pointer so nothing but the player is ever on screen. funeOS is built without networking, and the service is sandboxed with no IP access.
 
+Bluetooth headphones and speakers work the way they do on funeOS's own players: pair them from funeOS's **settings > bluetooth** and music plays through them, with AAC, aptX, aptX HD and LDAC. FunePI runs funeOS's own Bluetooth stack (BlueZ 5.87 plus the 5.88 security fixes, and bluez-alsa 5.0.0) as root services on a private bus. The player stays unprivileged and asks a small checked helper to start the stack or switch its role.
+
 The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console, with FunePI's own pages added in the Zune HD style. Every action on those pages goes through one small helper that checks paths, names and values before anything changes. Music is managed with your own account, never as root. The Music share is Samba, set to SMB3 only.
 
 ## Repository layout
@@ -52,7 +54,7 @@ The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console
 | `CHANGELOG.md` | What changed in each release |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
 | `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
-| `patches/` | 14 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, and the display-mode and touch settings |
+| `patches/` | 16 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 
 ## Build from source
@@ -72,6 +74,8 @@ sudo build/rpi/install.sh --dac boss
 
 `build-on-pi.sh` installs the build packages, uses the Pi's own GCC 14, and runs `BOARD=rpi player/build.sh dev`. Every third-party download is checked against a SHA-256 pinned in funeOS's build scripts. Expect 20–40 minutes on a Pi 5 and over an hour on a Pi 4. The output lands in `build/rpi/stage/`.
 
+For Bluetooth, also build funeOS's Bluetooth stack before `build-on-pi.sh`: `BOARD=rpi player/bt/build.sh all` (it downloads BlueZ, bluez-alsa and their libraries, each checked against a pinned SHA-256). Without it the package installs without Bluetooth. The prebuilt package in `release/` includes it.
+
 The patches apply to the commit above. funeOS moves quickly, so newer commits may need the patches rebased.
 
 ## Security notes
@@ -81,6 +85,7 @@ The patches apply to the commit above. funeOS moves quickly, so newer commits ma
 - Keep the OS patched (web panel > updates, or `sudo apt full-upgrade`). The decoders and fonts inside funeOS are pinned and change only when you rebuild. funeOS currently pins Mbed TLS 3.6.7; 3.6.8 has fixes, but this build only uses it to verify signatures.
 - The web panel and Music share answer only devices on your home network: a firewall drops anything else on ports 9090 and 445. Don't forward those ports on your router.
 - Cockpit is installed from trixie-backports (version 372), because trixie's own 337 still has denial-of-service flaws that need no login (CVE-2026-91149, CVE-2026-91150). Samba runs only its file server: the AD domain controller and NetBIOS service, where most of trixie's open Samba CVEs are, stay off. PackageKit isn't installed; OS updates go straight through apt.
+- Bluetooth uses funeOS's own BlueZ 5.87, not Pi OS's 5.82. Trixie's 5.82 has six 2026 CVEs Debian won't patch, including one any device in range can trigger during a scan (CVE-2026-80186). FunePI adds that fix and the other 5.88 memory-safety fixes for the parts it compiles, and masks Pi OS's `bluetooth.service`. `bluetoothd` and `bluealsad` run sandboxed with one or two capabilities each, on a bus only they and the player can join.
 - PipeWire runs only for the player's account and only listens on the Pi itself. Its PulseAudio layer, where most of trixie's open PipeWire CVEs are, isn't installed.
 - Pi OS gives its first account password-free sudo, so whoever logs in to the web panel as that account can administer the Pi. Use a strong password.
 - Full details are in the package's `README.md`, under Security notes.

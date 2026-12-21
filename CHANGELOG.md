@@ -2,6 +2,14 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.4.0 (2026-12-21)
+
+### Added
+- **Bluetooth headphones and speakers.** Pair from funeOS's own **settings > bluetooth**; music plays through them with AAC, aptX, aptX HD or LDAC. The desktop build funeOS ships had Bluetooth in a read-only mode (it never switched the radio on or sent audio), so FunePI now runs funeOS's full Bluetooth stack, the one its players use: BlueZ 5.87 and bluez-alsa 5.0.0, as sandboxed root services on a private bus. The player stays unprivileged and asks a small helper, which checks who's asking and what, to start the stack or switch its role.
+
+### Security
+- BlueZ 5.87 plus 28 fixes from 5.88: CVE-2026-80186 (stack overflow parsing a device name during a scan, reachable by any device in range), CVE-2026-80185, CVE-2026-75032 and CVE-2026-85218, and the other 5.88 memory-safety and crash fixes in the parts this build compiles. Raspberry Pi OS's own BlueZ (5.82, with these CVEs unpatched in trixie) is masked.
+
 ## 0.3.2 (2026-12-21)
 
 ### Fixed
