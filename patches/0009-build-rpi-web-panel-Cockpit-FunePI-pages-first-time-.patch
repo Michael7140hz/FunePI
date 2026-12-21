@@ -1,0 +1,3095 @@
+From d77c4e7ffc1ae3e50500c345edcdee0e1d5c452a Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 08:29:40 -0600
+Subject: [PATCH 09/10] build/rpi: web panel (Cockpit + FunePI pages),
+ first-time setup, Music share, home-network firewall; start cage on the
+ active VT
+
+---
+ build/rpi/README.md                          | 114 ++-
+ build/rpi/admin/90-funepi-firewall           |   9 +
+ build/rpi/admin/cockpit.conf                 |  13 +
+ build/rpi/admin/cockpit/funepi/funepi.css    | 227 +++++
+ build/rpi/admin/cockpit/funepi/funepi.js     | 858 +++++++++++++++++
+ build/rpi/admin/cockpit/funepi/index.html    | 314 +++++++
+ build/rpi/admin/cockpit/funepi/manifest.json |  17 +
+ build/rpi/admin/funepi-firewall              |  60 ++
+ build/rpi/admin/funepi-firewall.service      |  17 +
+ build/rpi/admin/funepi-helper                | 941 +++++++++++++++++++
+ build/rpi/admin/install-admin.sh             |  88 ++
+ build/rpi/admin/smb.conf                     |  61 ++
+ build/rpi/admin/uninstall-admin.sh           |  22 +
+ build/rpi/files/funeos-session               |   2 +-
+ build/rpi/files/funeos.service               |   4 +
+ build/rpi/install.sh                         |  37 +-
+ build/rpi/uninstall.sh                       |  37 +-
+ 17 files changed, 2796 insertions(+), 25 deletions(-)
+ create mode 100755 build/rpi/admin/90-funepi-firewall
+ create mode 100644 build/rpi/admin/cockpit.conf
+ create mode 100644 build/rpi/admin/cockpit/funepi/funepi.css
+ create mode 100644 build/rpi/admin/cockpit/funepi/funepi.js
+ create mode 100644 build/rpi/admin/cockpit/funepi/index.html
+ create mode 100644 build/rpi/admin/cockpit/funepi/manifest.json
+ create mode 100755 build/rpi/admin/funepi-firewall
+ create mode 100644 build/rpi/admin/funepi-firewall.service
+ create mode 100755 build/rpi/admin/funepi-helper
+ create mode 100644 build/rpi/admin/install-admin.sh
+ create mode 100644 build/rpi/admin/smb.conf
+ create mode 100644 build/rpi/admin/uninstall-admin.sh
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index d49d7de8..d9432529 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -14,7 +14,7 @@ DAC HAT. It is not supported by the funeOS project.
+ ## How it runs
+ 
+ ```
+-boot → systemd: funeos.service (user "funeos", tty7, logind session)
++boot → systemd: funeos.service (user "funeos", tty7 brought to the front, logind session)
+      → cage (single-app Wayland compositor)
+      → funeos-session: wlr-randr rotates the panel, finds the DAC, writes ~/.asoundrc
+      → funeOS (BOARD=rpi, a "pb"-family hosted build)
+@@ -31,6 +31,9 @@ boot → systemd: funeos.service (user "funeos", tty7, logind session)
+   Volume uses the DAC's own hardware control (`Digital` on the Boss, `Master` on the Katana).
+ * **No network**: this build has funeOS networking compiled out (`FD_NET=0`), and the
+   service blocks IP traffic (`IPAddressDeny=any`).
++* **Web panel**: a separate admin console (Cockpit with FunePI pages) on
++  `https://<hostname>.local:9090`, plus a Samba "Music" share. Both answer only devices on
++  your home network. Skip them with `--no-admin`.
+ 
+ ## 1. Prepare the Pi
+ 
+@@ -51,7 +54,7 @@ sudo ./install.sh --dac boss      # or: --dac katana
+ sudo reboot
+ ```
+ 
+-Then continue at step 4. To build it yourself instead, use step 2.
++Then continue at step 3b. To build it yourself instead, use step 2.
+ 
+ ## 2. Build (on the Pi)
+ 
+@@ -78,23 +81,65 @@ sudo build/rpi/install.sh --dac boss      # or: --dac katana
+ sudo reboot
+ ```
+ 
+-Options: `--rotate 90|270` (default 90) and `--user NAME` (the account added to the
+-`funeos` group so it can copy music; defaults to the one running sudo).
++Options: `--rotate 90|270` (default 90), `--user NAME` (the account added to the
++`funeos` group so it can copy music; defaults to the one running sudo) and `--no-admin`
++(leave out the web panel, the Music share and their firewall).
++
++The installer asks for a Music share password for that account. Press Enter twice to
++skip; you can set it in the web panel later.
++
++## 3b. Finish in the web panel
++
++After the reboot, open **https://&lt;hostname&gt;.local:9090** (for example
++`https://funeos.local:9090`) in a browser on the same network and log in with your Pi
++account. The certificate is self-signed, so the browser warns the first time; accept it
++for this address. Turn on **administrative access** at the top of the page (it asks for
++your password again) so settings can be saved.
++
++The first visit opens **setup**, which walks through:
++
++1. **Sound**: which DAC HAT is fitted (Allo Boss, Allo Katana or none). This edits the
++   funeOS block in `config.txt`, so the Pi restarts at the end.
++2. **Screen**: rotate 90° or 270° (the player switches as you pick, and touch follows) and
++   which display output to use.
++3. **Music storage**: the SD card (the default), or, optionally, a USB drive for big
++   libraries. A drive is used as it is (ext4, exFAT, FAT32 or NTFS; nothing is erased),
++   mounted over the music folder, and can get a copy of the music already on the card.
++   While the drive is unplugged, uploads are refused so nothing lands on the card by mistake.
++4. **Music share**: a password for adding music from your computer.
++
++Afterwards the panel has four sections:
++
++| Section | What it does |
++| --- | --- |
++| music | browse the library, add songs or whole album folders (buttons or drag and drop), new folder, rename, delete |
++| player | running or stopped, restart, rotation, display, sound card and volume control |
++| updates | download and install the latest FunePI package (checked against its SHA-256), or one you upload; check for and install Raspberry Pi OS updates |
++| system | device, temperature, memory, storage and address; Music share password; music storage; logs, services, terminal and accounts (Cockpit's own pages); restart and shut down |
++
++Updates run as background system jobs, so they finish even if you close the page.
+ 
+ ## 4. Add music
+ 
+-Copy files into `/var/lib/funeos/music` (your user is in the `funeos` group after a
+-re-login), for example from another computer:
++funeOS plays FLAC, MP3, WAV, AIFF, CAF, M4A/MP4 (AAC and ALAC), Ogg Vorbis, Opus and
++WavPack. It shows album art from `cover.jpg`, `folder.jpg` or `front.jpg` in the album
++folder, and reads `.lrc` lyrics and `.cue` sheets kept beside the tracks. Use any of these:
+ 
+-```sh
+-scp -r "Some Album" pi@funeos-pi.local:/var/lib/funeos/music/
+-```
++* **Music share** (best for big libraries): in Windows Explorer type
++  `\\<hostname>.local\Music` in the address bar (on a Mac: Go > Connect to Server,
++  `smb://<hostname>.local/Music`), sign in with your Pi account and the share password,
++  and drag album folders in.
++* **Web panel**: music > add folder, or drag folders onto the page.
++* **Over SSH**: `scp -r "Some Album" pi@funeos.local:/var/lib/funeos/music/` (your
++  account is in the `funeos` group after a re-login).
+ 
+-For a USB drive, mount it (e.g. at `/media/music` via `/etc/fstab`), then set
++For a USB drive, use setup's music storage step (system > run setup again). Without the
++web panel: mount it (e.g. at `/media/music` via `/etc/fstab`), then set
+ `FUNEOS_LIBRARY=/media/music` and `FUNEOS_MOUNT=/media/music` in `/etc/funeos/funeos.conf`.
+ 
+ ## Settings
+ 
++The web panel's player section and setup change these for you. By hand: edit
+ `/etc/funeos/funeos.conf`, then `sudo systemctl restart funeos`:
+ 
+ | Key | Meaning |
+@@ -108,6 +153,16 @@ For a USB drive, mount it (e.g. at `/media/music` via `/etc/fstab`), then set
+ 
+ ## Troubleshooting
+ 
++* **Only the text console shows, and the log has `Main process exited, code=exited,
++  status=1/FAILURE` every ~10 seconds**: cage waits only 10 seconds for its console (tty7)
++  to come to the front. Current packages switch to it first (`ExecStartPre=+-/usr/bin/chvt 7`
++  in the unit). On an older install, add that line above `ExecStart=` in
++  `/etc/systemd/system/funeos.service`, then `sudo systemctl daemon-reload && sudo systemctl
++  reset-failed funeos && sudo systemctl restart funeos`.
++* **Can't open the web panel**: use the Pi's address from your router if `.local` names
++  don't resolve, and make sure you're on the same network (the panel refuses other
++  networks). `systemctl status cockpit.socket funepi-firewall` shows both are running.
++
+ * **Picture upside down**: switch `FUNEOS_ROTATE` between 90 and 270, then run
+   `sudo funeos-touch-rotate <same value>`.
+ * **Picture right but touch wrong**: try `sudo funeos-touch-rotate 270` (or `90`), then
+@@ -126,12 +181,45 @@ sudo build/rpi/uninstall.sh            # keeps /var/lib/funeos
+ sudo build/rpi/uninstall.sh --purge    # also deletes the music folder and the user
+ ```
+ 
++A USB music drive is unmounted first and never touched. Cockpit, Samba and nftables stay
++installed; remove them with apt if you don't need them.
++
+ ## Security notes
+ 
+ * funeOS runs as the unprivileged `funeos` user (no password, no login shell), with
+   systemd sandboxing: `NoNewPrivileges`, no capabilities, read-only `/usr` `/etc`
+   `/boot`, no `/home`, private `/tmp`, no IP sockets, and writes only to `/var/lib/funeos`.
+ * The process parses every audio file and image in the library, so only add files you trust.
+-* Keep the OS patched (`sudo apt full-upgrade`): cage, wlroots, Mesa, ALSA and BlueZ come
+-  from Debian and get its security updates. The decoders and fonts inside funeOS are pinned
+-  in the build scripts and change only when you rebuild.
++* Keep the OS patched (updates section, or `sudo apt full-upgrade`): cage, wlroots, Mesa,
++  ALSA, BlueZ, Cockpit and Samba come from Debian and get its security updates. The decoders
++  and fonts inside funeOS are pinned in the build scripts and change only when you rebuild.
++
++### Web panel and Music share
++
++* **Home network only**: `funepi-firewall` drops connections to ports 9090 and 445 from
++  anything but private addresses and the networks the Pi is attached to (refreshed by
++  NetworkManager when they change). Samba's `hosts allow` repeats that. Don't forward
++  these ports on your router.
++* **Logins**: Cockpit uses your Pi account (PAM); `root` can't log in. Sessions end after
++  15 idle minutes, HTTPS only, and logging in to other machines from the login page is off
++  (`LoginTo = false`). Settings, updates and power need Cockpit's administrative access,
++  which asks for your password through sudo. Pi OS gives its first account password-free
++  sudo, so anyone who logs in as that account can administer the Pi: use a strong password.
++* **One checked path**: every page action goes through `/usr/libexec/funepi/funepi-helper`,
++  which keeps music paths inside the library (no `..`, no links, no hidden names), accepts
++  only music, art and lyrics uploads, whitelists each setting's values, and runs music
++  changes as your own account, never as root. Updates are copied into a root-only folder
++  before their checksum and contents are checked, so they can't be swapped mid-install;
++  packages with links, absolute paths or files outside `funeos-rpi/` are refused.
++* **Share**: SMB3 only with signing required and encryption offered, no guest or anonymous
++  access, NetBIOS (`nmbd`) and the AD domain controller masked, links not followed, one
++  share (`Music`) for the `funeos` group.
++* **CVEs (checked December 2026)**: Cockpit comes from trixie-backports (372), because
++  trixie's 337 still has unauthenticated denial-of-service flaws (CVE-2026-91149 too many
++  TLS connections, CVE-2026-91150 fragmented WebSocket messages), fixed upstream in 368 and
++  372. CVE-2026-155065 (cookie-name XSS from a sibling host under the same domain) has no
++  fix yet anywhere; it needs an attacker-controlled host under the same domain as the Pi,
++  which a home network with `.local` names doesn't have. Of Samba's open trixie CVEs, four
++  are in parts this setup doesn't run (the AD domain controller and `nmbd`).
++  CVE-2026-135107 (smbd named-pipe memory use) needs a logged-in user, and the firewall
++  limits who can try. PackageKit isn't installed: OS updates go straight through apt.
+diff --git a/build/rpi/admin/90-funepi-firewall b/build/rpi/admin/90-funepi-firewall
+new file mode 100755
+index 00000000..362ed9f7
+--- /dev/null
++++ b/build/rpi/admin/90-funepi-firewall
+@@ -0,0 +1,9 @@
++#!/bin/sh
++# NetworkManager dispatcher: refresh the FunePI firewall's home-network list when a
++# connection comes up or gets new addresses (installed by build/rpi/install.sh).
++case "$2" in
++    up | dhcp4-change | dhcp6-change | connectivity-change | reapply)
++        systemctl is-active --quiet funepi-firewall.service && systemctl reload funepi-firewall.service
++        ;;
++esac
++exit 0
+diff --git a/build/rpi/admin/cockpit.conf b/build/rpi/admin/cockpit.conf
+new file mode 100644
+index 00000000..a895baf4
+--- /dev/null
++++ b/build/rpi/admin/cockpit.conf
+@@ -0,0 +1,13 @@
++# /etc/cockpit/cockpit.conf -- written by FunePI (build/rpi/install.sh).
++[WebService]
++LoginTitle = FunePI
++# This Pi only: no logging in to other machines from the login page.
++LoginTo = false
++# HTTPS only (Cockpit makes a self-signed certificate on first start).
++AllowUnencrypted = false
++# Throttle unauthenticated connections.
++MaxStartups = 4:50:10
++
++[Session]
++# Log out after 15 idle minutes.
++IdleTimeout = 15
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.css b/build/rpi/admin/cockpit/funepi/funepi.css
+new file mode 100644
+index 00000000..ee11d665
+--- /dev/null
++++ b/build/rpi/admin/cockpit/funepi/funepi.css
+@@ -0,0 +1,227 @@
++/* FunePI pages for Cockpit: the Zune HD look. Black ground, Selawik (the open stand-in
++   for Segoe that funeOS ships), big lowercase pivot headers, magenta-to-orange accent. */
++
++@font-face { font-family: "Selawik"; font-weight: 200; src: url("fonts/selawksl.ttf") format("truetype"); }
++@font-face { font-family: "Selawik"; font-weight: 300; src: url("fonts/selawkl.ttf") format("truetype"); }
++@font-face { font-family: "Selawik"; font-weight: 400; src: url("fonts/selawk.ttf") format("truetype"); }
++@font-face { font-family: "Selawik"; font-weight: 600; src: url("fonts/selawksb.ttf") format("truetype"); }
++@font-face { font-family: "Selawik"; font-weight: 700; src: url("fonts/selawkb.ttf") format("truetype"); }
++
++:root {
++    --bg: #000;
++    --panel: #111113;
++    --panel-2: #1b1b1e;
++    --line: #2b2b2f;
++    --text: #fff;
++    --dim: #a3a3a8;
++    --faint: #5b5b60;
++    --magenta: #e6007e;
++    --orange: #f7941d;
++    --glow: linear-gradient(100deg, var(--orange), var(--magenta));
++    --ok: #8fd14f;
++    --bad: #ff4f5e;
++    --ease: cubic-bezier(.17, .84, .44, 1);
++    color-scheme: dark;
++}
++
++* { box-sizing: border-box; }
++html, body { margin: 0; background: var(--bg); color: var(--text); }
++body {
++    font: 400 16px/1.45 "Selawik", "Segoe UI", system-ui, sans-serif;
++    -webkit-font-smoothing: antialiased;
++}
++[hidden] { display: none !important; }
++button, input, select { font: inherit; color: inherit; }
++code { font-family: ui-monospace, "Cascadia Mono", monospace; font-size: .92em; color: var(--text);
++       background: var(--panel-2); padding: 1px 6px; border-radius: 2px; }
++:focus-visible { outline: 2px solid var(--magenta); outline-offset: 3px; }
++
++.app { padding: 18px clamp(16px, 4vw, 48px) 64px; max-width: 1400px; }
++
++/* header ------------------------------------------------------------------- */
++.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
++.brand { font-weight: 700; letter-spacing: .02em; font-size: 15px;
++         background: var(--glow); -webkit-background-clip: text; background-clip: text; color: transparent; }
++.host { color: var(--dim); font-size: 14px; }
++.admin-hint { color: var(--orange); font-size: 13px; }
++
++/* pivots ------------------------------------------------------------------- */
++.pivots { display: flex; gap: clamp(18px, 3vw, 34px); overflow-x: auto; scrollbar-width: none;
++          margin: 2px 0 18px; white-space: nowrap; }
++.pivots::-webkit-scrollbar { display: none; }
++.pivots button { background: none; border: 0; padding: 0; cursor: pointer; color: #3e3e42;
++                 font-weight: 200; font-size: clamp(38px, 6.2vw, 68px); line-height: 1.12; letter-spacing: -.02em;
++                 transition: color .18s var(--ease); }
++.pivots button:hover { color: #6a6a70; }
++.pivots button[aria-selected="true"] { color: var(--text); }
++section { animation: slide .32s var(--ease); }
++@keyframes slide { from { opacity: 0; transform: translateX(42px); } to { opacity: 1; transform: none; } }
++@media (prefers-reduced-motion: reduce) { section { animation: none; } }
++
++h2 { font-weight: 300; font-size: 28px; letter-spacing: -.01em; margin: 34px 0 12px; }
++h2.big { font-size: clamp(30px, 4vw, 44px); font-weight: 200; margin-top: 10px; }
++h3 { font-weight: 400; font-size: 22px; margin: 0 0 8px; }
++.lead { font-size: 18px; color: var(--text); margin: 0 0 14px; font-weight: 300; }
++.note { color: var(--dim); font-size: 14px; margin: 6px 0; }
++.label { color: var(--dim); font-size: 13px; letter-spacing: .04em; text-transform: lowercase; }
++.status { color: var(--dim); font-size: 14px; }
++.status.ok { color: var(--ok); } .status.bad { color: var(--bad); }
++
++/* buttons ------------------------------------------------------------------- */
++.btn { background: transparent; border: 2px solid var(--text); color: var(--text); cursor: pointer;
++       padding: 6px 18px 7px; font-weight: 600; font-size: 15px; text-transform: lowercase; border-radius: 0;
++       transition: background .12s, color .12s, border-color .12s; }
++.btn:hover:not(:disabled) { background: var(--text); color: #000; }
++.btn:active:not(:disabled) { transform: translateY(1px); }
++.btn.primary { border-color: transparent; background: var(--glow); color: #fff; }
++.btn.primary:hover:not(:disabled) { filter: brightness(1.12); background: var(--glow); color: #fff; }
++.btn.ghost { border-color: #4a4a50; color: var(--dim); }
++.btn.ghost:hover:not(:disabled) { border-color: var(--text); background: transparent; color: var(--text); }
++.btn.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
++.btn.small { padding: 3px 12px 4px; font-size: 13px; border-width: 1px; }
++.btn:disabled { opacity: .35; cursor: not-allowed; }
++.link { background: none; border: 0; padding: 0; color: var(--text); cursor: pointer; font-size: 22px; font-weight: 300;
++        text-transform: lowercase; }
++.link:hover { color: var(--magenta); }
++.actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
++
++/* meters -------------------------------------------------------------------- */
++.meter { height: 4px; background: var(--panel-2); overflow: hidden; }
++.meter span { display: block; height: 100%; width: 0; background: var(--glow); transition: width .25s var(--ease); }
++.usage { margin-bottom: 14px; max-width: 640px; }
++.usage-line { color: var(--dim); font-size: 14px; margin-bottom: 6px; }
++
++/* music --------------------------------------------------------------------- */
++#music { position: relative; min-height: 50vh; }
++.toolbar { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
++.crumbs { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 22px; font-weight: 300; min-width: 0; }
++.crumbs button { background: none; border: 0; padding: 0; cursor: pointer; color: var(--dim); font-size: inherit; font-weight: inherit;
++                 max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.crumbs button:hover { color: var(--text); }
++.crumbs button[aria-current="page"] { color: var(--text); cursor: default; }
++.crumbs .sep { color: var(--faint); }
++.drop-hint { color: var(--faint); font-size: 13px; margin: 0 0 18px; }
++
++.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; }
++.tile { position: relative; }
++.tile .open { display: block; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
++.art { position: relative; aspect-ratio: 1; background: var(--glow); overflow: hidden; display: grid; place-items: center; }
++.art.c1 { background: linear-gradient(135deg, #2f6fd0, #e6007e); }
++.art.c2 { background: linear-gradient(135deg, #f7941d, #c5225f); }
++.art.c3 { background: linear-gradient(135deg, #1aa38b, #2f6fd0); }
++.art.c4 { background: linear-gradient(135deg, #8b3fd1, #f7941d); }
++.art .letter { font-size: 64px; font-weight: 200; color: rgba(255, 255, 255, .92); text-transform: lowercase; }
++.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
++.tile .open:hover .art { outline: 2px solid var(--text); outline-offset: 0; }
++.tile .name { margin-top: 7px; font-size: 16px; line-height: 1.25; overflow: hidden; display: -webkit-box;
++              -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
++.tile .meta { color: var(--dim); font-size: 13px; }
++.tile .more { position: absolute; top: 6px; right: 6px; opacity: 0; transition: opacity .12s; }
++.tile:hover .more, .tile:focus-within .more { opacity: 1; }
++.iconbtn { background: rgba(0, 0, 0, .72); border: 0; color: #fff; width: 30px; height: 30px; cursor: pointer; font-size: 16px;
++           line-height: 30px; padding: 0; }
++.iconbtn:hover { background: var(--magenta); }
++
++.rows { list-style: none; padding: 0; margin: 26px 0 0; max-width: 980px; }
++.rows li { display: grid; grid-template-columns: 30px 1fr auto auto; gap: 12px; align-items: center; padding: 9px 4px;
++           border-bottom: 1px solid var(--line); }
++.rows li:hover { background: var(--panel); }
++.rows .num { color: var(--faint); font-size: 13px; text-align: right; }
++.rows .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.rows .kind-image .fname, .rows .kind-other .fname { color: var(--dim); }
++.rows .size { color: var(--dim); font-size: 13px; }
++.rows .row-actions { display: flex; gap: 6px; opacity: 0; }
++.rows li:hover .row-actions, .rows li:focus-within .row-actions { opacity: 1; }
++.empty { color: var(--dim); font-size: 18px; font-weight: 300; margin-top: 24px; }
++
++.drop-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .82); display: grid; place-items: center; z-index: 20;
++                border: 3px solid var(--magenta); pointer-events: none; }
++.drop-overlay span { font-size: 56px; font-weight: 200; }
++
++.queue { position: fixed; right: 18px; bottom: 18px; width: min(420px, calc(100vw - 36px)); background: var(--panel);
++         border: 1px solid var(--line); padding: 14px 16px 10px; z-index: 10; box-shadow: 0 18px 50px rgba(0, 0, 0, .6); }
++.queue-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 18px; font-weight: 300; }
++.queue ul { list-style: none; margin: 10px 0 0; padding: 0; max-height: 34vh; overflow: auto; font-size: 13px; }
++.queue li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--dim); }
++.queue li .qn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.queue li.done { color: var(--text); } .queue li.err { color: var(--bad); } .queue li.skip { color: var(--orange); }
++
++/* player -------------------------------------------------------------------- */
++.hero { padding: 6px 0 6px; }
++.hero-state { font-size: clamp(44px, 7vw, 76px); font-weight: 200; line-height: 1.05; letter-spacing: -.02em; }
++.hero-state.on { background: var(--glow); -webkit-background-clip: text; background-clip: text; color: transparent; }
++.hero-sub { color: var(--dim); margin: 6px 0 16px; }
++
++.form fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 18px; padding: 14px 0 0; max-width: 640px; }
++.form legend { color: var(--dim); font-size: 13px; padding: 0 8px 0 0; }
++.field { display: flex; flex-direction: column; gap: 5px; color: var(--dim); font-size: 14px; margin: 12px 0; max-width: 520px; }
++.field input, .field select, .dialog input, .verify input {
++    background: var(--panel); border: 2px solid #3b3b40; color: var(--text); padding: 8px 10px; font-size: 16px; border-radius: 0; }
++.field input:focus, .field select:focus, .dialog input:focus { border-color: var(--text); outline: none; }
++.form.inline { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
++.form.inline .field { margin: 0; min-width: 220px; }
++.seg { display: inline-flex; border: 2px solid #3b3b40; }
++.seg label { cursor: pointer; }
++.seg input { position: absolute; opacity: 0; pointer-events: none; }
++.seg span { display: block; padding: 7px 18px; color: var(--dim); }
++.seg input:checked + span { background: var(--text); color: #000; font-weight: 600; }
++.seg input:focus-visible + span { outline: 2px solid var(--magenta); }
++
++/* updates ------------------------------------------------------------------- */
++.card { background: var(--panel); border-left: 4px solid; border-image: var(--glow) 1; padding: 14px 18px; max-width: 900px; margin-bottom: 14px; }
++.card-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 6px 0; flex-wrap: wrap; }
++.card-title { font-size: 18px; font-weight: 300; }
++.verify { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
++.verify input { width: 100%; max-width: 640px; font-family: ui-monospace, monospace; font-size: 14px; }
++.pkgs { list-style: none; margin: 6px 0; padding: 0; columns: 2 300px; font-size: 14px; color: var(--dim); }
++.pkgs li { break-inside: avoid; padding: 2px 0; }
++.pkgs li b { color: var(--text); font-weight: 400; }
++.pkgs .sec { color: var(--orange); font-size: 12px; margin-left: 6px; }
++.banner { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; max-width: 900px;
++          background: var(--glow); padding: 10px 16px; margin: 12px 0; font-size: 17px; }
++.banner .btn { border-color: #fff; }
++.log { background: #0a0a0b; border: 1px solid var(--line); color: #cfcfd4; font: 12.5px/1.45 ui-monospace, "Cascadia Mono", monospace;
++       padding: 12px 14px; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; max-width: 900px; }
++
++/* system -------------------------------------------------------------------- */
++.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px; max-width: 1000px; }
++.stat { background: var(--panel); padding: 14px 16px 12px; }
++.stat .v { font-size: 22px; font-weight: 200; line-height: 1.15; word-break: break-word; }
++.stat .k { color: var(--dim); font-size: 13px; }
++.links { display: flex; gap: 26px; flex-wrap: wrap; }
++
++/* setup --------------------------------------------------------------------- */
++.steps { list-style: none; padding: 0; margin: 0 0 18px; display: flex; gap: 6px; flex-wrap: wrap; counter-reset: s; }
++.steps li { counter-increment: s; color: var(--faint); font-size: 14px; padding: 4px 10px 5px; border-bottom: 3px solid #26262a; }
++.steps li::before { content: counter(s) "  "; color: inherit; }
++.steps li.done { color: var(--dim); border-bottom-color: #555; }
++.steps li.now { color: var(--text); border-image: var(--glow) 1; }
++.step { max-width: 760px; min-height: 300px; animation: slide .3s var(--ease); }
++.checklist { margin: 8px 0; padding-left: 20px; color: var(--dim); font-size: 17px; line-height: 1.8; }
++.checklist li::marker { color: var(--magenta); }
++.choices { display: grid; gap: 8px; margin: 6px 0 12px; }
++.choice { display: block; cursor: pointer; }
++.choice input { position: absolute; opacity: 0; pointer-events: none; }
++.choice > span { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: var(--panel);
++                 border: 2px solid transparent; border-left: 4px solid #2c2c31; transition: border-color .12s, background .12s; }
++.choice b { font-weight: 400; font-size: 20px; }
++.choice small { color: var(--dim); font-size: 13.5px; }
++.choice:hover > span { background: var(--panel-2); }
++.choice input:checked + span { border-color: var(--text); border-left: 4px solid var(--magenta); background: var(--panel-2); }
++.choice input:focus-visible + span { outline: 2px solid var(--magenta); outline-offset: 2px; }
++.choice input:disabled + span { opacity: .4; cursor: not-allowed; }
++.optional { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 10px; }
++.check { display: flex; gap: 10px; align-items: center; margin: 10px 0; cursor: pointer; }
++.check input { accent-color: var(--magenta); width: 18px; height: 18px; }
++.summary { list-style: none; padding: 0; margin: 0 0 18px; }
++.summary li { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 300; }
++.summary li span:first-child { color: var(--dim); font-size: 14px; padding-top: 4px; }
++.step-nav { display: flex; gap: 12px; align-items: center; margin-top: 26px; max-width: 760px; }
++.step-nav #s-skip { margin-left: auto; font-size: 15px; color: var(--dim); }
++
++/* dialog -------------------------------------------------------------------- */
++dialog { background: var(--panel); color: var(--text); border: 0; border-top: 4px solid; border-image: var(--glow) 1;
++         padding: 0; width: min(480px, calc(100vw - 32px)); }
++dialog::backdrop { background: rgba(0, 0, 0, .7); }
++.dialog { padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
++.dialog p { margin: 0; color: var(--dim); word-break: break-word; }
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.js b/build/rpi/admin/cockpit/funepi/funepi.js
+new file mode 100644
+index 00000000..958c616f
+--- /dev/null
++++ b/build/rpi/admin/cockpit/funepi/funepi.js
+@@ -0,0 +1,858 @@
++/* FunePI pages for Cockpit.
++ *
++ * Every request goes through /usr/libexec/funepi/funepi-helper, which checks paths and
++ * values; this file only draws the pages. Names from the music library are always put
++ * on the page with textContent, never as HTML.
++ */
++"use strict";
++
++const HELPER = "/usr/libexec/funepi/funepi-helper";
++const UPLOADS = "/var/lib/funepi/uploads";
++const CHUNK = 1 << 20;            // bytes per upload message
++const SYNC_EVERY = 8 << 20;       // wait for the Pi to catch up every 8 MB
++const MUSIC_EXT = /\.(mp3|flac|wav|aif|aiff|aifc|caf|m4a|mp4|m4b|alac|aac|ogg|oga|opus|wv|jpe?g|png|webp|bmp|gif|lrc|cue|m3u8?|txt|nfo|log)$/i;
++
++const $ = id => document.getElementById(id);
++const state = { path: "", status: null, admin: false, user: "", host: "" };
++
++/* ---- small helpers ---------------------------------------------------------- */
++
++function el(tag, props, ...kids) {
++    const e = document.createElement(tag);
++    for (const [k, v] of Object.entries(props || {})) {
++        if (k === "class") e.className = v;
++        else if (k === "text") e.textContent = v;
++        else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
++        else if (v === true) e.setAttribute(k, "");
++        else if (v !== false && v != null) e.setAttribute(k, v);
++    }
++    for (const kid of kids.flat()) if (kid != null) e.append(kid);
++    return e;
++}
++
++function run(args, opts = {}) {
++    return new Promise((resolve, reject) => {
++        const o = { err: "message" };
++        if (opts.root) o.superuser = "require";
++        const proc = cockpit.spawn([HELPER, ...args], o);
++        if (opts.input !== undefined) proc.input(opts.input);
++        proc.then(data => {
++            let j;
++            try { j = JSON.parse(data || "{}"); } catch (e) { reject(new Error("unexpected reply from the Pi")); return; }
++            if (j.error) reject(new Error(j.error)); else resolve(j);
++        }).catch(ex => reject(new Error(ex.message || String(ex))));
++    });
++}
++
++function bytes(n) {
++    if (!n) return "0 B";
++    const u = ["B", "KB", "MB", "GB", "TB"];
++    const i = Math.min(u.length - 1, Math.floor(Math.log(n) / Math.log(1000)));
++    return (n / Math.pow(1000, i)).toFixed(i > 1 ? 1 : 0) + " " + u[i];
++}
++
++function ago(seconds) {
++    const d = Math.floor(seconds / 86400), h = Math.floor(seconds / 3600) % 24, m = Math.floor(seconds / 60) % 60;
++    return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
++}
++
++function setStatus(node, text, kind) {
++    node.textContent = text || "";
++    node.className = "status" + (kind ? " " + kind : "");
++}
++
++function busy(btn, on, label) {
++    if (!btn) return;
++    if (on) {
++        btn.dataset.label = btn.textContent;
++        btn.dataset.busy = "1";
++        btn.textContent = label || "working…";
++        btn.disabled = true;
++    } else {
++        btn.textContent = btn.dataset.label || btn.textContent;
++        delete btn.dataset.busy;
++        btn.disabled = btn.hasAttribute("data-admin") && !state.admin;
++    }
++}
++
++function dialog({ title, text, ok = "ok", input = null, danger = false }) {
++    const d = $("dialog");
++    $("dialog-title").textContent = title;
++    $("dialog-text").textContent = text || "";
++    $("dialog-ok").textContent = ok;
++    $("dialog-ok").classList.toggle("primary", !danger);
++    const inp = $("dialog-input");
++    inp.hidden = input === null;
++    inp.value = input || "";
++    return new Promise(resolve => {
++        d.addEventListener("close", () => resolve(d.returnValue === "ok" ? (input === null ? true : inp.value.trim()) : null), { once: true });
++        d.showModal();
++        if (input !== null) { inp.focus(); inp.select(); }
++    });
++}
++
++/* ---- tabs ------------------------------------------------------------------- */
++
++const TABS = ["setup", "music", "player", "updates", "system"];
++const loaders = {};
++
++function show(name) {
++    for (const t of TABS) {
++        $("tab-" + t).setAttribute("aria-selected", String(t === name));
++        $("tab-" + t).tabIndex = t === name ? 0 : -1;
++        $(t).hidden = t !== name;
++    }
++    if (loaders[name]) loaders[name]();
++}
++
++function initTabs() {
++    for (const t of TABS) $("tab-" + t).addEventListener("click", () => show(t));
++    document.querySelector(".pivots").addEventListener("keydown", e => {
++        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
++        const visible = TABS.filter(t => !$("tab-" + t).hidden);
++        const cur = visible.findIndex(t => $("tab-" + t).getAttribute("aria-selected") === "true");
++        const next = visible[(cur + (e.key === "ArrowRight" ? 1 : visible.length - 1)) % visible.length];
++        show(next);
++        $("tab-" + next).focus();
++    });
++}
++
++/* ---- administrative access -------------------------------------------------- */
++
++function applyAdmin() {
++    $("admin-hint").hidden = state.admin;
++    for (const b of document.querySelectorAll("[data-admin]")) if (!b.dataset.busy) b.disabled = !state.admin;
++}
++
++/* ---- music ------------------------------------------------------------------ */
++
++const coverQueue = [];
++let coverActive = 0;
++
++function loadCover(rel, img) {
++    coverQueue.push([rel, img]);
++    pumpCovers();
++}
++
++function pumpCovers() {
++    while (coverActive < 3 && coverQueue.length) {
++        const [rel, img] = coverQueue.shift();
++        coverActive++;
++        run(["music-cover", rel])
++            .then(r => r.path ? cockpit.file(r.path, { binary: true, max_read_size: 3 << 20 }).read() : null)
++            .then(data => {
++                if (!data || !img.isConnected) return;
++                let s = "";
++                for (let i = 0; i < data.length; i += 0x8000) s += String.fromCharCode.apply(null, data.subarray(i, i + 0x8000));
++                const mime = data[0] === 0x89 ? "image/png" : data[0] === 0x52 ? "image/webp" : "image/jpeg";
++                img.src = `data:${mime};base64,${btoa(s)}`;
++                img.hidden = false;
++            })
++            .catch(() => {})
++            .finally(() => { coverActive--; pumpCovers(); });
++    }
++}
++
++const coverObserver = "IntersectionObserver" in window
++    ? new IntersectionObserver(entries => {
++        for (const e of entries) {
++            if (!e.isIntersecting) continue;
++            coverObserver.unobserve(e.target);
++            loadCover(e.target.dataset.rel, e.target.querySelector("img"));
++        }
++    }, { rootMargin: "300px" })
++    : null;
++
++function relJoin(a, b) { return a ? a + "/" + b : b; }
++
++function hue(name) {
++    let h = 0;
++    for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
++    return "c" + (h % 5);
++}
++
++async function loadMusic(path = state.path) {
++    let r;
++    try {
++        r = await run(["music-list", path]);
++    } catch (e) {
++        if (path) return loadMusic("");
++        $("folders").replaceChildren();
++        $("files").replaceChildren();
++        $("empty").hidden = false;
++        $("empty").textContent = e.message;
++        return;
++    }
++    state.path = r.path;
++    drawCrumbs();
++    const folders = r.items.filter(i => i.kind === "folder");
++    const files = r.items.filter(i => i.kind !== "folder");
++    $("folders").replaceChildren(...folders.map(drawTile));
++    $("files").replaceChildren(...files.map((f, i) => drawRow(f, i)));
++    $("empty").hidden = r.items.length > 0 && !r.drive_missing;
++    if (r.drive_missing) $("empty").textContent = "the music drive isn't connected. plug it in, or switch back to the sd card in system > music storage.";
++    else $("empty").textContent = "nothing here yet. add music, or drop a folder of albums onto this page.";
++    for (const b of ["btn-add-files", "btn-add-folder", "btn-new-folder"]) $(b).disabled = !r.writable || r.drive_missing;
++    loadUsage();
++}
++
++function drawCrumbs() {
++    const parts = state.path ? state.path.split("/") : [];
++    const kids = [el("button", { text: "library", onclick: () => loadMusic(""), "aria-current": parts.length ? null : "page" })];
++    parts.forEach((p, i) => {
++        kids.push(el("span", { class: "sep", text: "›", "aria-hidden": "true" }));
++        const rel = parts.slice(0, i + 1).join("/");
++        kids.push(el("button", { text: p.toLowerCase(), title: p, onclick: () => loadMusic(rel), "aria-current": i === parts.length - 1 ? "page" : null }));
++    });
++    $("crumbs").replaceChildren(...kids);
++}
++
++function drawTile(f) {
++    const rel = relJoin(state.path, f.name);
++    const img = el("img", { alt: "", hidden: true });
++    const art = el("div", { class: "art " + hue(f.name), "data-rel": rel }, el("span", { class: "letter", text: [...f.name][0] || "?" }), img);
++    if (f.cover) { if (coverObserver) coverObserver.observe(art); else loadCover(rel, img); }
++    const what = f.tracks ? `${f.tracks} ${f.tracks === 1 ? "song" : "songs"}` : `${f.count || 0} ${f.count === 1 ? "item" : "items"}`;
++    return el("div", { class: "tile" },
++        el("button", { class: "open", onclick: () => loadMusic(rel), "aria-label": `open ${f.name}` },
++            art, el("div", { class: "name", text: f.name }), el("div", { class: "meta", text: what })),
++        el("div", { class: "more" },
++            el("button", { class: "iconbtn", title: "rename", "aria-label": `rename ${f.name}`, text: "✎", onclick: () => renameItem(rel, f.name) }),
++            el("button", { class: "iconbtn", title: "delete", "aria-label": `delete ${f.name}`, text: "✕", onclick: () => deleteItem(rel, f.name, true) })));
++}
++
++function drawRow(f, i) {
++    const rel = relJoin(state.path, f.name);
++    return el("li", { class: "kind-" + f.kind },
++        el("span", { class: "num", text: f.kind === "audio" ? String(i + 1) : "" }),
++        el("span", { class: "fname", text: f.name, title: f.name }),
++        el("span", { class: "size", text: bytes(f.size) }),
++        el("span", { class: "row-actions" },
++            el("button", { class: "btn small ghost", text: "rename", onclick: () => renameItem(rel, f.name) }),
++            el("button", { class: "btn small ghost danger", text: "delete", onclick: () => deleteItem(rel, f.name, false) })));
++}
++
++async function renameItem(rel, name) {
++    const to = await dialog({ title: "rename", text: name, ok: "rename", input: name });
++    if (!to || to === name) return;
++    try { await run(["music-rename", rel, to]); } catch (e) { await dialog({ title: "couldn't rename", text: e.message }); }
++    loadMusic();
++}
++
++async function deleteItem(rel, name, folder) {
++    const yes = await dialog({
++        title: `delete ${folder ? "folder" : "file"}?`,
++        text: folder ? `“${name}” and everything in it will be deleted from the Pi.` : `“${name}” will be deleted from the Pi.`,
++        ok: "delete", danger: true,
++    });
++    if (!yes) return;
++    try { await run(["music-delete", rel]); } catch (e) { await dialog({ title: "couldn't delete", text: e.message }); }
++    loadMusic();
++}
++
++async function newFolder() {
++    const name = await dialog({ title: "new folder", text: "for an artist or an album", ok: "create", input: "" });
++    if (!name) return;
++    try { await run(["music-mkdir", state.path, name]); } catch (e) { await dialog({ title: "couldn't create it", text: e.message }); }
++    loadMusic();
++}
++
++async function loadUsage() {
++    try {
++        const u = await run(["music-usage"]);
++        const pct = u.total ? Math.round((u.used / u.total) * 100) : 0;
++        $("usage-text").textContent = `${u.tracks.toLocaleString()}${u.complete ? "" : "+"} songs · ${bytes(u.bytes)} of music · ${bytes(u.free)} free`;
++        $("usage-bar").style.width = pct + "%";
++    } catch (e) {
++        $("usage-text").textContent = "";
++    }
++}
++
++/* ---- uploads ---------------------------------------------------------------- */
++
++const queue = { items: [], running: false, done: 0, total: 0, sent: 0, bytes: 0 };
++
++function enqueue(list) {
++    let skipped = 0;
++    for (const { file, name } of list) {
++        const parts = name.split("/");
++        if (parts.some(p => p.startsWith(".") || p === "")) continue;
++        if (!MUSIC_EXT.test(name)) { skipped++; continue; }
++        const li = el("li", {}, el("span", { class: "qn", text: name }), el("span", { class: "qs", text: "waiting" }));
++        queue.items.push({ file, name, folder: state.path, li });
++        queue.total++;
++        queue.bytes += file.size;
++        $("queue-list").append(li);
++    }
++    if (skipped) $("queue-list").append(el("li", { class: "skip" }, el("span", { class: "qn", text: `${skipped} files skipped (not music, cover art or lyrics)` })));
++    $("queue").hidden = false;
++    drawQueue();
++    if (!queue.running) pumpQueue();
++}
++
++function drawQueue() {
++    $("queue-title").textContent = queue.running ? `adding ${Math.min(queue.done + 1, queue.total)} of ${queue.total}` : `added ${queue.done} of ${queue.total}`;
++    $("queue-bar").style.width = (queue.bytes ? Math.round((queue.sent / queue.bytes) * 100) : 100) + "%";
++}
++
++function writeFile(path, file, onSent, opts = {}) {
++    return new Promise((resolve, reject) => {
++        const o = { payload: "fsreplace1", path, binary: true };
++        if (!opts.overwrite) o.tag = "-";              // refuse to replace a file that's already there
++        const ch = cockpit.channel(o);
++        let closed = false;
++        ch.addEventListener("close", (ev, options) => {
++            closed = true;
++            if (options.problem) reject(new Error(options.message || options.problem));
++            else resolve();
++        });
++        (async () => {
++            let off = 0, since = 0;
++            while (off < file.size && !closed) {
++                const buf = new Uint8Array(await file.slice(off, off + CHUNK).arrayBuffer());
++                ch.send(buf);
++                off += buf.length;
++                since += buf.length;
++                onSent(buf.length);
++                if (since >= SYNC_EVERY) { since = 0; await cockpit.spawn(["true"]); }
++            }
++            if (!closed) ch.control({ command: "done" });
++        })().catch(e => { if (!closed) ch.close("internal-error"); reject(e); });
++    });
++}
++
++async function pumpQueue() {
++    queue.running = true;
++    while (queue.items.length) {
++        const it = queue.items.shift();
++        const s = it.li.querySelector(".qs");
++        s.textContent = "adding";
++        try {
++            const t = await run(["music-target", it.folder, it.name]);
++            if (t.exists) {
++                it.li.className = "skip";
++                s.textContent = "already there";
++                queue.sent += it.file.size;
++            } else {
++                await writeFile(t.path, it.file, n => { queue.sent += n; drawQueue(); });
++                await run(["music-chmod", it.folder, it.name]);
++                it.li.className = "done";
++                s.textContent = "added";
++            }
++        } catch (e) {
++            it.li.className = "err";
++            s.textContent = e.message.length > 60 ? "failed" : e.message;
++            it.li.title = e.message;
++            queue.sent += it.file.size;
++        }
++        queue.done++;
++        drawQueue();
++    }
++    queue.running = false;
++    drawQueue();
++    loadMusic();
++}
++
++function readEntry(entry, prefix, out) {
++    return new Promise(resolve => {
++        if (entry.isFile) {
++            entry.file(f => { out.push({ file: f, name: prefix + entry.name }); resolve(); }, () => resolve());
++        } else if (entry.isDirectory) {
++            const reader = entry.createReader();
++            const all = [];
++            const more = () => reader.readEntries(batch => {
++                if (!batch.length) {
++                    Promise.all(all.map(e => readEntry(e, prefix + entry.name + "/", out))).then(resolve);
++                } else { all.push(...batch); more(); }
++            }, () => resolve());
++            more();
++        } else resolve();
++    });
++}
++
++function initMusic() {
++    $("btn-add-files").addEventListener("click", () => $("pick-files").click());
++    $("btn-add-folder").addEventListener("click", () => $("pick-folder").click());
++    $("btn-new-folder").addEventListener("click", newFolder);
++    $("queue-hide").addEventListener("click", () => {
++        $("queue").hidden = true;
++        if (!queue.running) { $("queue-list").replaceChildren(); Object.assign(queue, { done: 0, total: 0, sent: 0, bytes: 0 }); }
++    });
++    $("pick-files").addEventListener("change", e => {
++        enqueue([...e.target.files].map(f => ({ file: f, name: f.name })));
++        e.target.value = "";
++    });
++    $("pick-folder").addEventListener("change", e => {
++        enqueue([...e.target.files].map(f => ({ file: f, name: f.webkitRelativePath || f.name })));
++        e.target.value = "";
++    });
++    let depth = 0;
++    const music = $("music");
++    music.addEventListener("dragenter", e => { if ([...e.dataTransfer.types].includes("Files")) { depth++; $("drop-overlay").hidden = false; } });
++    music.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; $("drop-overlay").hidden = true; } });
++    music.addEventListener("dragover", e => e.preventDefault());
++    music.addEventListener("drop", async e => {
++        e.preventDefault();
++        depth = 0;
++        $("drop-overlay").hidden = true;
++        if ($("btn-add-files").disabled) return;
++        const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
++        const out = [];
++        if (entries.length) await Promise.all(entries.map(en => readEntry(en, "", out)));
++        else for (const f of e.dataTransfer.files) out.push({ file: f, name: f.name });
++        enqueue(out);
++    });
++    loaders.music = () => loadMusic();
++}
++
++/* ---- player ----------------------------------------------------------------- */
++
++async function loadStatus() {
++    try { state.status = await run(["status"]); } catch (e) { state.status = null; }
++    return state.status;
++}
++
++async function loadPlayer() {
++    const s = await loadStatus();
++    if (!s) return;
++    const svc = s.service || {};
++    const on = svc.ActiveState === "active";
++    $("player-state").textContent = on ? "running" : svc.ActiveState === "activating" ? "starting" : "stopped";
++    $("player-state").classList.toggle("on", on);
++    const since = svc.ActiveEnterTimestamp ? `since ${svc.ActiveEnterTimestamp}` : "";
++    $("player-sub").textContent = [`funeOS ${s.version || ""}`.trim(), on ? since : `state: ${svc.ActiveState || "unknown"}`].filter(Boolean).join(" · ");
++
++    const f = $("settings");
++    for (const r of f.elements.rotate) r.checked = r.value === (s.settings.FUNEOS_ROTATE || "90");
++    f.elements.output.value = s.settings.FUNEOS_OUTPUT || "";
++    f.elements.volume.value = s.settings.FUNEOS_VOLUME_CTL || "";
++    const sel = $("card-select");
++    const cur = s.settings.FUNEOS_CARD || "";
++    const opts = [el("option", { value: "", text: "detect the dac automatically" })];
++    for (const c of s.cards) opts.push(el("option", { value: c.id, text: `${c.id}: ${c.name}` }));
++    if (cur && !s.cards.some(c => c.id === cur)) opts.push(el("option", { value: cur, text: `${cur} (not found right now)` }));
++    sel.replaceChildren(...opts);
++    sel.value = cur;
++    $("dac-note").textContent = s.dac ? `installed for: ${s.dac === "none" ? "no dac hat" : "allo " + s.dac}. change the dac in setup.` : "";
++}
++
++function initPlayer() {
++    $("btn-restart").addEventListener("click", async e => {
++        busy(e.target, true, "restarting…");
++        try { await run(["player-restart"], { root: true }); } catch (err) { await dialog({ title: "couldn't restart", text: err.message }); }
++        busy(e.target, false);
++        loadPlayer();
++    });
++    $("settings").addEventListener("submit", async e => {
++        e.preventDefault();
++        const f = e.target;
++        const btn = f.querySelector("button[type=submit]");
++        busy(btn, true, "saving…");
++        setStatus($("settings-status"), "");
++        try {
++            const r = await run(["config-set", "FUNEOS_ROTATE=" + f.elements.rotate.value, "FUNEOS_OUTPUT=" + f.elements.output.value.trim(),
++                "FUNEOS_CARD=" + $("card-select").value, "FUNEOS_VOLUME_CTL=" + f.elements.volume.value.trim()], { root: true });
++            setStatus($("settings-status"), r.ok ? "saved, player restarted" : "saved, but the player didn't restart: " + r.error, r.ok ? "ok" : "bad");
++        } catch (err) {
++            setStatus($("settings-status"), err.message, "bad");
++        }
++        busy(btn, false);
++        loadPlayer();
++    });
++    loaders.player = loadPlayer;
++}
++
++/* ---- background jobs (updates, storage) --------------------------------------- */
++
++function followJob(unit, logNode) {
++    logNode.hidden = false;
++    logNode.textContent = "";
++    const tail = cockpit.spawn(["journalctl", "-f", "-o", "cat", "--no-tail", "--since=-60s", "-u", unit + ".service"],
++                               { superuser: "require", err: "ignore" });
++    tail.stream(text => { logNode.textContent += text; logNode.scrollTop = logNode.scrollHeight; });
++    tail.catch(() => {});
++    // A job that finished well is unloaded by systemd (inactive, Result=success); a failed one
++    // stays loaded as "failed". Before it starts it also reads inactive, so give it a few polls.
++    return new Promise(resolve => {
++        let seen = false, polls = 0;
++        const timer = setInterval(async () => {
++            let s;
++            try { s = await run(["job-status", unit]); } catch (e) { return; }
++            polls++;
++            if (s.ActiveState === "active" || s.ActiveState === "activating" || s.ActiveState === "deactivating") { seen = true; return; }
++            if (!seen && s.ActiveState === "inactive" && polls < 4) return;
++            clearInterval(timer);
++            setTimeout(() => { tail.close(); resolve(s.ActiveState !== "failed" && s.Result === "success"); }, 800);
++        }, 1500);
++    });
++}
++
++/* ---- updates ---------------------------------------------------------------- */
++
++let pendingPackage = null;
++
++async function loadUpdates() {
++    const s = await loadStatus();
++    if (!s) return;
++    $("funeos-version").textContent = s.version || "unknown";
++    $("fetch-url").textContent = s.update_url;
++    $("reboot-banner").hidden = !s.reboot_required;
++}
++
++function showVerify(file, sha, note) {
++    pendingPackage = file;
++    $("verify").hidden = false;
++    $("verify-file").textContent = file.split("/").pop();
++    $("verify-sha").value = sha || "";
++    setStatus($("funeos-status"), note || "", note && note.startsWith("checksum matches") ? "ok" : "");
++}
++
++function initUpdates() {
++    $("btn-fetch").addEventListener("click", async e => {
++        busy(e.target, true, "downloading…");
++        try {
++            const r = await run(["funeos-fetch"], { root: true });
++            showVerify(r.file, r.sha256, r.match ? "checksum matches the release's .sha256 file" : "the download doesn't match its checksum: don't install it");
++        } catch (err) {
++            setStatus($("funeos-status"), err.message, "bad");
++            $("verify").hidden = false;
++        }
++        busy(e.target, false);
++    });
++    $("btn-pick-package").addEventListener("click", () => $("pick-package").click());
++    $("pick-package").addEventListener("change", async e => {
++        const f = e.target.files[0];
++        e.target.value = "";
++        if (!f) return;
++        const safe = f.name.replace(/[^A-Za-z0-9._-]/g, "_").replace(/^\.+/, "").slice(0, 120) || "package.tar.gz";
++        const dest = `${UPLOADS}/${safe}`;
++        $("verify").hidden = false;
++        setStatus($("funeos-status"), "copying the package to the Pi… 0%");
++        let sent = 0;
++        try {
++            await writeFile(dest, f, n => { sent += n; setStatus($("funeos-status"), `copying the package to the Pi… ${Math.round(sent / f.size * 100)}%`); }, { overwrite: true });
++            showVerify(dest, "", "now paste the checksum from the release's .sha256 file");
++        } catch (err) {
++            setStatus($("funeos-status"), "couldn't copy it: " + err.message, "bad");
++        }
++    });
++    $("btn-install-funeos").addEventListener("click", async e => {
++        const sha = $("verify-sha").value.trim().toLowerCase();
++        if (!pendingPackage) return;
++        if (!/^[0-9a-f]{64}$/.test(sha)) { setStatus($("funeos-status"), "the checksum is 64 letters and digits", "bad"); return; }
++        const yes = await dialog({ title: "install this funeOS package?", text: "the player stops for a minute while it installs, then starts again.", ok: "install" });
++        if (!yes) return;
++        busy(e.target, true, "installing…");
++        try {
++            await run(["funeos-update", pendingPackage, sha], { root: true });
++            setStatus($("funeos-status"), "checksum verified, installing…");
++            const ok = await followJob("funepi-funeos-update", $("job-log"));
++            setStatus($("funeos-status"), ok ? "installed" : "the install failed: see the log below", ok ? "ok" : "bad");
++            pendingPackage = null;
++        } catch (err) {
++            setStatus($("funeos-status"), err.message, "bad");
++        }
++        busy(e.target, false);
++        loadUpdates();
++    });
++
++    $("btn-os-check").addEventListener("click", async e => {
++        busy(e.target, true, "checking…");
++        $("os-note").textContent = "this takes a minute";
++        try {
++            const r = await run(["os-check"], { root: true });
++            const n = r.packages.length, sec = r.packages.filter(p => p.security).length;
++            $("os-summary").textContent = n ? `${n} update${n === 1 ? "" : "s"} available` : "everything is up to date";
++            $("os-note").textContent = n ? (sec ? `${sec} of them fix security problems` : "bug fixes and improvements") : `checked ${new Date().toLocaleTimeString()}`;
++            $("os-list").replaceChildren(...r.packages.slice(0, 200).map(p =>
++                el("li", {}, el("b", { text: p.name }), ` ${p.from ? p.from + " → " : ""}${p.to}`, p.security ? el("span", { class: "sec", text: "security" }) : null)));
++            $("os-actions").hidden = !n;
++            $("reboot-banner").hidden = !r.reboot_required;
++            if (!r.ok) $("os-note").textContent = "couldn't reach every update server: " + r.error.split("\n").pop();
++        } catch (err) {
++            $("os-note").textContent = err.message;
++        }
++        busy(e.target, false);
++    });
++    $("btn-os-upgrade").addEventListener("click", async e => {
++        busy(e.target, true, "installing…");
++        try {
++            await run(["os-upgrade"], { root: true });
++            const ok = await followJob("funepi-os-upgrade", $("job-log"));
++            $("os-summary").textContent = ok ? "updates installed" : "some updates failed: see the log below";
++            $("os-list").replaceChildren();
++            $("os-actions").hidden = true;
++        } catch (err) {
++            $("os-note").textContent = err.message;
++        }
++        busy(e.target, false);
++        loadUpdates();
++    });
++    loaders.updates = loadUpdates;
++}
++
++/* ---- system ----------------------------------------------------------------- */
++
++async function loadSystem() {
++    let i;
++    try { i = await run(["sys-info"]); } catch (e) { return; }
++    const ip4 = i.addresses.filter(a => a.family === "inet").map(a => a.addr);
++    const tiles = [
++        ["device", i.model.replace(/^Raspberry Pi/, "raspberry pi").toLowerCase() || "raspberry pi"],
++        ["system", i.os.toLowerCase()],
++        ["up for", ago(i.uptime)],
++        ["temperature", i.temp_c == null ? "—" : `${i.temp_c}°c`],
++        ["memory free", `${bytes(i.mem_avail)} of ${bytes(i.mem_total)}`],
++        ["sd card free", `${bytes(i.disk_free)} of ${bytes(i.disk_total)}`],
++        ["address", ip4.join(", ") || "—"],
++        ["web panel and share", i.firewall === "active" ? "home network only" : "firewall off"],
++    ];
++    $("stats").replaceChildren(...tiles.map(([k, v]) => el("div", { class: "stat" }, el("div", { class: "v", text: v }), el("div", { class: "k", text: k }))));
++    $("share-state").textContent = i.share === "active" ? "the music share is on" : "the music share is off";
++    const s = state.status || await loadStatus();
++    if (s) $("store-state").textContent = s.mount ? "music is on a usb drive" : "music is on the sd card";
++}
++
++function initSystem() {
++    $("share-form").addEventListener("submit", async e => {
++        e.preventDefault();
++        const f = e.target;
++        if (f.elements.pw.value !== f.elements.pw2.value) { setStatus($("share-status"), "the two passwords don't match", "bad"); return; }
++        const btn = f.querySelector("button");
++        busy(btn, true, "setting…");
++        try {
++            await run(["share-password", state.user], { root: true, input: f.elements.pw.value + "\n" + f.elements.pw2.value + "\n" });
++            setStatus($("share-status"), "done", "ok");
++            f.reset();
++        } catch (err) {
++            setStatus($("share-status"), err.message, "bad");
++        }
++        busy(btn, false);
++    });
++    for (const b of document.querySelectorAll("[data-jump]")) b.addEventListener("click", () => cockpit.jump(b.dataset.jump));
++    $("btn-run-setup").addEventListener("click", () => { $("tab-setup").hidden = false; setupGo(0); show("setup"); });
++    loaders.system = loadSystem;
++}
++
++function initPower() {
++    document.addEventListener("click", async e => {
++        const b = e.target.closest("[data-power]");
++        if (!b) return;
++        const reboot = b.dataset.power === "reboot";
++        const yes = await dialog({
++            title: reboot ? "restart the pi?" : "shut down the pi?",
++            text: reboot ? "music stops for about a minute; this page reconnects when it's back." : "unplug the power after the green light stops blinking. to start it again, plug it back in.",
++            ok: reboot ? "restart" : "shut down", danger: !reboot,
++        });
++        if (!yes) return;
++        try { await run(["power", b.dataset.power], { root: true }); } catch (err) { await dialog({ title: "couldn't do that", text: err.message }); }
++    });
++}
++
++/* ---- first-time setup ------------------------------------------------------- */
++
++const setup = { step: 0, dac: "", rotate: "90", output: "", store: "sd", copy: true, drives: [], applied: false };
++const LAST = 5;
++
++function radios(name) { return [...document.querySelectorAll(`input[name="${name}"]`)]; }
++function picked(name) { const r = radios(name).find(x => x.checked); return r ? r.value : ""; }
++
++function setupGo(n) {
++    setup.step = Math.max(0, Math.min(LAST, n));
++    for (const s of document.querySelectorAll(".step")) s.hidden = Number(s.dataset.step) !== setup.step;
++    for (const li of $("steps").children) {
++        const k = Number(li.dataset.step);
++        li.className = k === setup.step ? "now" : k < setup.step ? "done" : "";
++        if (k === setup.step) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
++    }
++    $("s-back").hidden = setup.step === 0 || setup.applied;
++    $("s-next").hidden = setup.step === LAST;
++    $("s-next").textContent = setup.step === 0 ? "start" : "next";
++    $("s-skip").hidden = setup.applied;
++    if (setup.step === 2) loadOutputs();
++    if (setup.step === 3) loadDrives();
++    if (setup.step === LAST) drawSummary();
++}
++
++async function loadSetup() {
++    const s = state.status || await loadStatus();
++    if (!s) return;
++    if (!setup.dac) {
++        setup.dac = s.dac || "";
++        setup.rotate = s.settings.FUNEOS_ROTATE || "90";
++        setup.output = s.settings.FUNEOS_OUTPUT || "";
++        for (const r of radios("s-dac")) r.checked = r.value === setup.dac;
++        for (const r of radios("s-rotate")) r.checked = r.value === setup.rotate;
++    }
++    for (const n of document.querySelectorAll(".s-share-win")) n.textContent = `\\\\${state.host}.local\\Music`;
++    for (const n of document.querySelectorAll(".s-user")) n.textContent = state.user;
++    setupGo(setup.step);
++}
++
++async function loadOutputs() {
++    let r = { outputs: [], current: setup.output };
++    try { r = await run(["outputs"]); } catch (e) { /* keep automatic */ }
++    const opts = [el("option", { value: "", text: "automatic (the first one connected)" })];
++    for (const o of r.outputs) opts.push(el("option", { value: o, text: o.toLowerCase() }));
++    if (setup.output && !r.outputs.includes(setup.output)) opts.push(el("option", { value: setup.output, text: `${setup.output} (not connected now)` }));
++    $("s-output").replaceChildren(...opts);
++    $("s-output").value = setup.output;
++}
++
++async function loadDrives() {
++    $("s-drives-note").textContent = "looking for drives…";
++    let r;
++    try { r = await run(["drives"]); } catch (e) { $("s-drives-note").textContent = e.message; return; }
++    setup.drives = r.drives;
++    const sd = r.on_drive ? "" : ` · ${bytes(r.sd_free)} free`;
++    $("s-sd-free").textContent = `the default: music stays on the pi's own card${sd}`;
++    const box = $("s-drive-list");
++    box.replaceChildren();
++    for (const d of r.drives) {
++        const name = [d.label, d.model].filter(Boolean).join(" · ") || d.path;
++        const why = d.supported ? `${bytes(d.size)} · ${d.fstype}${d.bus ? " · " + d.bus : ""}${d.current ? " · in use now" : ""}`
++            : `${bytes(d.size)} · ${d.fstype}: this format can't be used`;
++        const input = el("input", { type: "radio", name: "s-store", value: d.path, disabled: !d.supported });
++        box.append(el("label", { class: "choice drive" }, input, el("span", {}, el("b", { text: name.toLowerCase() }), el("small", { text: why }))));
++        if (d.current && setup.store === "sd" && !setup.touchedStore) setup.store = d.path;
++    }
++    for (const rr of radios("s-store")) rr.checked = rr.value === setup.store;
++    $("s-drives-note").textContent = r.drives.length ? "" : "no usb drives found. plug one in and press look again, or keep using the sd card.";
++    $("s-copy-box").hidden = setup.store === "sd";
++}
++
++function drawSummary() {
++    const dacName = { boss: "allo boss", katana: "allo katana", none: "no dac hat" }[setup.dac] || "not chosen";
++    const d = setup.drives.find(x => x.path === setup.store);
++    const rows = [
++        ["sound", dacName],
++        ["screen", `rotated ${setup.rotate}°, ${setup.output ? setup.output.toLowerCase() : "first display found"}`],
++        ["music", setup.store === "sd" ? "on the sd card" : `on ${(d && (d.label || d.model)) || setup.store}${setup.copy ? ", copying what's on the sd card" : ""}`],
++        ["share", $("s-pw").value ? "new password" : "password unchanged"],
++    ];
++    $("s-summary").replaceChildren(...rows.map(([k, v]) => el("li", {}, el("span", { text: k }), el("span", { text: v }))));
++}
++
++function setupValid() {
++    if (setup.step === 1 && !picked("s-dac")) return "pick the dac hat that's fitted";
++    if (setup.step === 4) {
++        const a = $("s-pw").value, b = $("s-pw2").value;
++        if ((a || b) && a !== b) return "the two passwords don't match";
++        if (a && a.length < 8) return "use at least 8 characters";
++    }
++    return "";
++}
++
++async function applySetup(btn) {
++    const s = state.status || await loadStatus();
++    if (!s) { setStatus($("s-status"), "couldn't read the player's settings", "bad"); return; }
++    const log = $("s-log");
++    const say = t => { log.hidden = false; log.textContent += t + "\n"; };
++    busy(btn, true, "setting up…");
++    setStatus($("s-status"), "");
++    log.textContent = "";
++    let reboot = false;
++    try {
++        if (setup.dac !== (s.dac || "")) {
++            say(`sound: setting up ${setup.dac}`);
++            await run(["set-dac", setup.dac], { root: true });
++            reboot = true;
++        }
++        say("screen: saving rotation and display");
++        await run(["config-set", "FUNEOS_ROTATE=" + setup.rotate, "FUNEOS_OUTPUT=" + setup.output], { root: true });
++        if ($("s-pw").value) {
++            say("share: setting the password");
++            await run(["share-password", state.user], { root: true, input: $("s-pw").value + "\n" + $("s-pw2").value + "\n" });
++        }
++        const current = (setup.drives.find(d => d.current) || {}).path || "sd";
++        if (setup.store !== current) {
++            say("music storage: switching (this can take a while if music is being copied)");
++            await run(["storage-use", setup.store, setup.copy ? "1" : "0"], { root: true });
++            const ok = await followJob("funepi-storage", log);
++            if (!ok) throw new Error("switching the music storage failed: see the log");
++        }
++        await run(["setup-done"], { root: true });
++        setup.applied = true;
++        say("done");
++        setStatus($("s-status"), "all set", "ok");
++        $("s-reboot").hidden = !reboot;
++        btn.hidden = true;
++        state.status = null;
++        setupGo(LAST);
++    } catch (err) {
++        setStatus($("s-status"), err.message, "bad");
++        say("stopped: " + err.message);
++    }
++    busy(btn, false);
++}
++
++function initSetup() {
++    $("s-next").addEventListener("click", () => {
++        const problem = setupValid();
++        if (problem) { setStatus($("s-status"), problem, "bad"); dialog({ title: "one more thing", text: problem }); return; }
++        setupGo(setup.step + 1);
++    });
++    $("s-back").addEventListener("click", () => setupGo(setup.step - 1));
++    $("s-skip").addEventListener("click", async () => {
++        const yes = await dialog({ title: "skip setup?", text: "the player keeps the choices made when it was installed. you can run setup any time from system.", ok: "skip" });
++        if (!yes) return;
++        try { await run(["setup-done"], { root: true }); } catch (e) { /* not admin: just leave */ }
++        show("music");
++    });
++    for (const r of radios("s-dac")) r.addEventListener("change", () => { setup.dac = r.value; });
++    for (const r of radios("s-rotate")) r.addEventListener("change", async () => {
++        setup.rotate = r.value;
++        if (state.admin) { try { await run(["config-set", "FUNEOS_ROTATE=" + r.value], { root: true }); } catch (e) { /* applied at the end */ } }
++    });
++    $("s-output").addEventListener("change", e => { setup.output = e.target.value; });
++    document.querySelector('.step[data-step="3"]').addEventListener("change", e => {
++        if (e.target.name !== "s-store") return;
++        setup.store = e.target.value;
++        setup.touchedStore = true;
++        $("s-copy-box").hidden = setup.store === "sd";
++    });
++    $("s-copy").addEventListener("change", e => { setup.copy = e.target.checked; });
++    $("s-refresh").addEventListener("click", loadDrives);
++    $("s-apply").addEventListener("click", e => applySetup(e.target));
++    loaders.setup = loadSetup;
++}
++
++/* ---- start ------------------------------------------------------------------ */
++
++async function start() {
++    initTabs();
++    initMusic();
++    initPlayer();
++    initUpdates();
++    initSystem();
++    initPower();
++    initSetup();
++
++    const perm = cockpit.permission({ admin: true });
++    const onPerm = () => { state.admin = perm.allowed === true; applyAdmin(); };
++    perm.addEventListener("changed", onPerm);
++    onPerm();
++
++    try {
++        const u = await cockpit.user();
++        state.user = u.name;
++    } catch (e) { /* shown blank */ }
++    try {
++        state.host = (await cockpit.file("/etc/hostname").read() || "").trim() || "funeos";
++    } catch (e) { state.host = "funeos"; }
++    $("host").textContent = state.host;
++    $("share-win").textContent = `\\\\${state.host}.local\\Music`;
++    $("share-mac").textContent = `smb://${state.host}.local/Music`;
++    $("share-user").textContent = state.user;
++
++    const s = await loadStatus();
++    if (s && !s.setup_done) {
++        $("tab-setup").hidden = false;
++        show("setup");
++    } else {
++        show("music");
++    }
++    document.body.removeAttribute("hidden");
++}
++
++document.addEventListener("DOMContentLoaded", start);
+diff --git a/build/rpi/admin/cockpit/funepi/index.html b/build/rpi/admin/cockpit/funepi/index.html
+new file mode 100644
+index 00000000..005724fb
+--- /dev/null
++++ b/build/rpi/admin/cockpit/funepi/index.html
+@@ -0,0 +1,314 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++    <meta charset="utf-8">
++    <meta name="viewport" content="width=device-width, initial-scale=1">
++    <title>FunePI</title>
++    <link rel="stylesheet" href="funepi.css">
++    <script src="../base1/cockpit.js"></script>
++    <script src="funepi.js" defer></script>
++</head>
++<body>
++<div class="app">
++    <header class="top">
++        <span class="brand">funepi</span>
++        <span class="host" id="host"></span>
++        <span class="admin-hint" id="admin-hint" hidden>limited access: turn on administrative access at the top of the page to change settings</span>
++    </header>
++
++    <nav class="pivots" role="tablist" aria-label="FunePI sections">
++        <button role="tab" id="tab-setup" aria-controls="setup" aria-selected="false" hidden>setup</button>
++        <button role="tab" id="tab-music" aria-controls="music" aria-selected="true">music</button>
++        <button role="tab" id="tab-player" aria-controls="player" aria-selected="false">player</button>
++        <button role="tab" id="tab-updates" aria-controls="updates" aria-selected="false">updates</button>
++        <button role="tab" id="tab-system" aria-controls="system" aria-selected="false">system</button>
++    </nav>
++
++    <main>
++        <!-- first-time setup -->
++        <section id="setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
++            <ol class="steps" id="steps" aria-label="Setup steps">
++                <li data-step="0">welcome</li><li data-step="1">sound</li><li data-step="2">screen</li>
++                <li data-step="3">storage</li><li data-step="4">share</li><li data-step="5">finish</li>
++            </ol>
++
++            <div class="step" data-step="0">
++                <h2 class="big">let's set up your player</h2>
++                <p class="lead">a few quick choices and your pi is ready to play music. you can change any of them later.</p>
++                <ul class="checklist">
++                    <li>which dac hat is fitted</li>
++                    <li>which way the screen faces</li>
++                    <li>where your music is kept (the sd card, or an optional usb drive)</li>
++                    <li>a password for adding music from your computer</li>
++                </ul>
++            </div>
++
++            <div class="step" data-step="1" hidden>
++                <h2 class="big">sound</h2>
++                <p class="lead">which dac hat is on the pi?</p>
++                <div class="choices" role="radiogroup" aria-label="DAC">
++                    <label class="choice"><input type="radio" name="s-dac" value="boss"><span><b>allo boss</b><small>pcm5122 dac with hardware volume</small></span></label>
++                    <label class="choice"><input type="radio" name="s-dac" value="katana"><span><b>allo katana</b><small>es9038q2m dac</small></span></label>
++                    <label class="choice"><input type="radio" name="s-dac" value="none"><span><b>none</b><small>usb dac or the pi's own outputs</small></span></label>
++                </div>
++                <p class="note" id="s-dac-note">changing this edits the boot settings, so the pi restarts at the end of setup.</p>
++            </div>
++
++            <div class="step" data-step="2" hidden>
++                <h2 class="big">screen</h2>
++                <p class="lead">which way up is the screen? the player switches as soon as you pick, so check the panel.</p>
++                <div class="choices" role="radiogroup" aria-label="Rotation">
++                    <label class="choice"><input type="radio" name="s-rotate" value="90"><span><b>rotate 90°</b><small>the usual for 7-inch panels</small></span></label>
++                    <label class="choice"><input type="radio" name="s-rotate" value="270"><span><b>rotate 270°</b><small>pick this if the picture is upside down</small></span></label>
++                </div>
++                <label class="field">display
++                    <select id="s-output"></select>
++                </label>
++                <p class="note">touch is turned to match the screen.</p>
++            </div>
++
++            <div class="step" data-step="3" hidden>
++                <h2 class="big">music storage</h2>
++                <p class="lead">most libraries fit on the sd card. a usb drive is optional, for big collections.</p>
++                <div class="choices" role="radiogroup" aria-label="Music storage" id="s-storage">
++                    <label class="choice"><input type="radio" name="s-store" value="sd"><span><b>sd card</b><small id="s-sd-free"></small></span></label>
++                </div>
++                <div class="optional" id="s-drives-box">
++                    <div class="card-row">
++                        <div>
++                            <div class="card-title">optional: a usb drive</div>
++                            <div class="note">only if your library won't fit on the sd card</div>
++                        </div>
++                        <button class="btn small ghost" type="button" id="s-refresh">look again</button>
++                    </div>
++                    <div class="choices" role="radiogroup" aria-label="USB drives" id="s-drive-list"></div>
++                    <p class="note" id="s-drives-note"></p>
++                    <label class="check" id="s-copy-box" hidden><input type="checkbox" id="s-copy" checked> copy the music already on the sd card to the drive</label>
++                    <p class="note">the drive is used as it is: nothing is erased. ext4, exfat, fat32 and ntfs drives work. keep it plugged in; if it's unplugged, the player and the share wait for it.</p>
++                </div>
++            </div>
++
++            <div class="step" data-step="4" hidden>
++                <h2 class="big">music share</h2>
++                <p class="lead">set a password to add music by dragging folders onto <code class="s-share-win"></code> from your computer.</p>
++                <label class="field">share password <input type="password" id="s-pw" minlength="8" autocomplete="new-password"></label>
++                <label class="field">again <input type="password" id="s-pw2" minlength="8" autocomplete="new-password"></label>
++                <p class="note">sign in to the share as <b class="s-user"></b>. leave both empty to skip; you can also upload in the music section here.</p>
++            </div>
++
++            <div class="step" data-step="5" hidden>
++                <h2 class="big">ready</h2>
++                <ul class="summary" id="s-summary"></ul>
++                <div class="actions">
++                    <button class="btn primary" type="button" id="s-apply" data-admin>finish setup</button>
++                    <span class="status" id="s-status" role="status"></span>
++                </div>
++                <pre class="log" id="s-log" hidden></pre>
++                <div class="banner" id="s-reboot" hidden>
++                    <span>restart the pi to start using the new sound settings</span>
++                    <button class="btn small" data-power="reboot" data-admin>restart now</button>
++                </div>
++            </div>
++
++            <div class="step-nav">
++                <button class="btn ghost" type="button" id="s-back">back</button>
++                <button class="btn" type="button" id="s-next">next</button>
++                <button class="link" type="button" id="s-skip">skip setup</button>
++            </div>
++        </section>
++
++        <!-- music -->
++        <section id="music" role="tabpanel" aria-labelledby="tab-music">
++            <div class="usage">
++                <div class="usage-line" id="usage-text">&nbsp;</div>
++                <div class="meter"><span id="usage-bar"></span></div>
++            </div>
++
++            <div class="toolbar">
++                <nav class="crumbs" id="crumbs" aria-label="Folder"></nav>
++                <div class="actions">
++                    <button class="btn" id="btn-add-files">add music</button>
++                    <button class="btn" id="btn-add-folder">add folder</button>
++                    <button class="btn ghost" id="btn-new-folder">new folder</button>
++                </div>
++                <input type="file" id="pick-files" multiple hidden
++                       accept=".mp3,.flac,.wav,.aif,.aiff,.aifc,.caf,.m4a,.mp4,.m4b,.alac,.aac,.ogg,.oga,.opus,.wv,.jpg,.jpeg,.png,.webp,.lrc,.cue">
++                <input type="file" id="pick-folder" webkitdirectory multiple hidden>
++            </div>
++
++            <div class="drop-hint">drop albums or songs anywhere here to add them to this folder</div>
++
++            <div class="tiles" id="folders"></div>
++            <ul class="rows" id="files"></ul>
++            <p class="empty" id="empty" hidden>nothing here yet. add music, or drop a folder of albums onto this page.</p>
++
++            <div class="queue" id="queue" hidden>
++                <div class="queue-head">
++                    <span id="queue-title">adding</span>
++                    <button class="btn small ghost" id="queue-hide">hide</button>
++                </div>
++                <div class="meter"><span id="queue-bar"></span></div>
++                <ul id="queue-list"></ul>
++            </div>
++            <div class="drop-overlay" id="drop-overlay" hidden><span>drop to add</span></div>
++        </section>
++
++        <!-- player -->
++        <section id="player" role="tabpanel" aria-labelledby="tab-player" hidden>
++            <div class="hero">
++                <div class="hero-state" id="player-state">…</div>
++                <div class="hero-sub" id="player-sub"></div>
++                <div class="actions">
++                    <button class="btn" id="btn-restart" data-admin>restart player</button>
++                </div>
++            </div>
++
++            <h2>settings</h2>
++            <form id="settings" class="form" autocomplete="off">
++                <fieldset>
++                    <legend>screen</legend>
++                    <div class="seg" role="radiogroup" aria-label="Screen rotation">
++                        <label><input type="radio" name="rotate" value="90"><span>rotate 90°</span></label>
++                        <label><input type="radio" name="rotate" value="270"><span>rotate 270°</span></label>
++                    </div>
++                    <p class="note">pick the other one if the picture is upside down. touch is turned to match.</p>
++                    <label class="field">display output
++                        <input name="output" placeholder="first connected (HDMI-A-1, DSI-1…)" maxlength="32" pattern="[A-Za-z0-9-]*">
++                    </label>
++                </fieldset>
++                <fieldset>
++                    <legend>sound</legend>
++                    <label class="field">sound card
++                        <select name="card" id="card-select"></select>
++                    </label>
++                    <label class="field">volume control
++                        <input name="volume" placeholder="automatic (Digital on Allo Boss, Master on Katana)" maxlength="40" pattern="[A-Za-z0-9 ]*">
++                    </label>
++                    <p class="note" id="dac-note"></p>
++                </fieldset>
++                <div class="actions">
++                    <button class="btn primary" type="submit" data-admin>save and restart</button>
++                    <span class="status" id="settings-status" role="status"></span>
++                </div>
++            </form>
++        </section>
++
++        <!-- updates -->
++        <section id="updates" role="tabpanel" aria-labelledby="tab-updates" hidden>
++            <h2>funeos</h2>
++            <p class="lead">installed: <b id="funeos-version">…</b></p>
++            <div class="card">
++                <div class="card-row">
++                    <div>
++                        <div class="card-title">get the latest release</div>
++                        <div class="note" id="fetch-url"></div>
++                    </div>
++                    <button class="btn" id="btn-fetch" data-admin>download</button>
++                </div>
++                <div class="card-row">
++                    <div>
++                        <div class="card-title">or install a package you downloaded</div>
++                        <div class="note">funeos-rpi-prebuilt.tar.gz, plus the checksum from its .sha256 file</div>
++                    </div>
++                    <button class="btn ghost" id="btn-pick-package" data-admin>choose file</button>
++                    <input type="file" id="pick-package" accept=".gz,.tgz" hidden>
++                </div>
++                <div class="verify" id="verify" hidden>
++                    <div><span class="label">file</span> <span id="verify-file"></span></div>
++                    <label class="field">sha-256 checksum
++                        <input id="verify-sha" maxlength="64" spellcheck="false" placeholder="64 characters from the .sha256 file">
++                    </label>
++                    <div class="actions">
++                        <button class="btn primary" id="btn-install-funeos" data-admin>verify and install</button>
++                        <span class="status" id="funeos-status" role="status"></span>
++                    </div>
++                </div>
++            </div>
++
++            <h2>raspberry pi os</h2>
++            <div class="card">
++                <div class="card-row">
++                    <div>
++                        <div class="card-title" id="os-summary">check for security and bug-fix updates</div>
++                        <div class="note" id="os-note"></div>
++                    </div>
++                    <button class="btn" id="btn-os-check" data-admin>check</button>
++                </div>
++                <ul class="pkgs" id="os-list"></ul>
++                <div class="actions" id="os-actions" hidden>
++                    <button class="btn primary" id="btn-os-upgrade" data-admin>install updates</button>
++                </div>
++            </div>
++            <div class="banner" id="reboot-banner" hidden>
++                <span>a restart is needed to finish updating</span>
++                <button class="btn small" data-power="reboot" data-admin>restart now</button>
++            </div>
++            <pre class="log" id="job-log" hidden></pre>
++        </section>
++
++        <!-- system -->
++        <section id="system" role="tabpanel" aria-labelledby="tab-system" hidden>
++            <div class="stats" id="stats"></div>
++
++            <h2>music share</h2>
++            <div class="card">
++                <p class="lead" id="share-state">…</p>
++                <p class="note">in windows explorer type <code id="share-win"></code> in the address bar, or on a mac use
++                    go &gt; connect to server with <code id="share-mac"></code>. sign in with
++                    <b id="share-user"></b> and the share password.</p>
++                <form id="share-form" class="form inline" autocomplete="off">
++                    <label class="field">new share password
++                        <input type="password" name="pw" minlength="8" autocomplete="new-password" required>
++                    </label>
++                    <label class="field">again
++                        <input type="password" name="pw2" minlength="8" autocomplete="new-password" required>
++                    </label>
++                    <div class="actions">
++                        <button class="btn" type="submit" data-admin>set password</button>
++                        <span class="status" id="share-status" role="status"></span>
++                    </div>
++                </form>
++            </div>
++
++            <h2>music storage</h2>
++            <div class="card">
++                <div class="card-row">
++                    <div>
++                        <div class="card-title" id="store-state">…</div>
++                        <div class="note">use a usb drive if your library won't fit on the sd card.</div>
++                    </div>
++                    <button class="btn" id="btn-run-setup">run setup again</button>
++                </div>
++            </div>
++
++            <h2>more tools</h2>
++            <div class="links">
++                <button class="link" data-jump="/system/logs">logs</button>
++                <button class="link" data-jump="/system/services">services</button>
++                <button class="link" data-jump="/system/terminal">terminal</button>
++                <button class="link" data-jump="/users">accounts</button>
++                <button class="link" data-jump="/system">overview</button>
++            </div>
++
++            <h2>power</h2>
++            <div class="actions">
++                <button class="btn" data-power="reboot" data-admin>restart the pi</button>
++                <button class="btn ghost danger" data-power="poweroff" data-admin>shut down</button>
++            </div>
++        </section>
++    </main>
++</div>
++
++<dialog id="dialog">
++    <form method="dialog" class="dialog">
++        <h3 id="dialog-title"></h3>
++        <p id="dialog-text"></p>
++        <input id="dialog-input" hidden maxlength="255" spellcheck="false">
++        <div class="actions">
++            <button class="btn primary" value="ok" id="dialog-ok">ok</button>
++            <button class="btn ghost" value="cancel">cancel</button>
++        </div>
++    </form>
++</dialog>
++</body>
++</html>
+diff --git a/build/rpi/admin/cockpit/funepi/manifest.json b/build/rpi/admin/cockpit/funepi/manifest.json
+new file mode 100644
+index 00000000..a7a5e7bb
+--- /dev/null
++++ b/build/rpi/admin/cockpit/funepi/manifest.json
+@@ -0,0 +1,17 @@
++{
++    "version": 0,
++    "name": "funepi",
++    "require": {
++        "cockpit": "337"
++    },
++    "menu": {
++        "index": {
++            "label": "FunePI",
++            "order": 1,
++            "keywords": [
++                { "matches": ["funeos", "music", "upload", "player", "dac", "update", "share"] }
++            ]
++        }
++    },
++    "content-security-policy": "default-src 'self'; connect-src 'self' ws: wss:; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; font-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
++}
+diff --git a/build/rpi/admin/funepi-firewall b/build/rpi/admin/funepi-firewall
+new file mode 100755
+index 00000000..89b18240
+--- /dev/null
++++ b/build/rpi/admin/funepi-firewall
+@@ -0,0 +1,60 @@
++#!/usr/bin/env bash
++# FunePI firewall: the web panel (Cockpit, port 9090) and the Music share (SMB, port 445)
++# only answer devices on your home network.
++#
++#   funepi-firewall          (re)load the rules
++#   funepi-firewall --off    remove them
++#
++# "Home network" is the private address ranges plus every network the Pi is directly
++# attached to right now (so IPv6 addresses handed out by your router work too). It runs
++# at boot and again from NetworkManager whenever a connection comes up or changes.
++# Everything else on the Pi is left alone: this table only drops traffic to those two ports.
++set -euo pipefail
++export LC_ALL=C
++PATH=/usr/sbin:/usr/bin:/sbin:/bin
++
++ports='9090, 445'
++
++if [[ ${1:-} == --off ]]; then
++    nft delete table inet funepi 2>/dev/null || true
++    exit 0
++fi
++
++v4=(127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16)
++v6=(::1/128 fe80::/10 fc00::/7)
++
++# Directly attached networks: routes with a prefix and no gateway.
++while read -r dst rest; do
++    [[ $dst == */* && $rest != *" via "* ]] || continue
++    if [[ $dst == *:* ]]; then
++        [[ $dst =~ ^[0-9a-fA-F:]+/[0-9]{1,3}$ ]] && v6+=("$dst")
++    else
++        [[ $dst =~ ^[0-9.]+/[0-9]{1,2}$ ]] && v4+=("$dst")
++    fi
++done < <(ip -4 route show table main 2>/dev/null; ip -6 route show table main 2>/dev/null)
++
++join() { local IFS=,; echo "$*"; }
++
++nft -f - <<EOF
++table inet funepi
++delete table inet funepi
++table inet funepi {
++    set home4 {
++        type ipv4_addr
++        flags interval
++        auto-merge
++        elements = { $(join "${v4[@]}") }
++    }
++    set home6 {
++        type ipv6_addr
++        flags interval
++        auto-merge
++        elements = { $(join "${v6[@]}") }
++    }
++    chain input {
++        type filter hook input priority filter - 5; policy accept;
++        meta nfproto ipv4 tcp dport { $ports } ip saddr != @home4 counter drop
++        meta nfproto ipv6 tcp dport { $ports } ip6 saddr != @home6 counter drop
++    }
++}
++EOF
+diff --git a/build/rpi/admin/funepi-firewall.service b/build/rpi/admin/funepi-firewall.service
+new file mode 100644
+index 00000000..2ddd3217
+--- /dev/null
++++ b/build/rpi/admin/funepi-firewall.service
+@@ -0,0 +1,17 @@
++[Unit]
++Description=FunePI firewall: web panel and Music share for the home network only
++Documentation=file:///opt/funeos/README.md
++Wants=network-pre.target
++Before=network-pre.target cockpit.socket smbd.service
++DefaultDependencies=no
++After=local-fs.target
++
++[Service]
++Type=oneshot
++RemainAfterExit=yes
++ExecStart=/usr/local/sbin/funepi-firewall
++ExecReload=/usr/local/sbin/funepi-firewall
++ExecStop=/usr/local/sbin/funepi-firewall --off
++
++[Install]
++WantedBy=multi-user.target
+diff --git a/build/rpi/admin/funepi-helper b/build/rpi/admin/funepi-helper
+new file mode 100755
+index 00000000..0c8f3478
+--- /dev/null
++++ b/build/rpi/admin/funepi-helper
+@@ -0,0 +1,941 @@
++#!/usr/bin/python3 -I
++"""FunePI admin helper, called by the FunePI pages in Cockpit.
++
++Every request from the web page goes through here, so this file does all the
++checking: paths stay inside the music library, names and settings are
++whitelisted, and the privileged commands refuse to run unless they are root.
++
++Music commands run as the logged-in user (a member of the funeos group) and
++refuse to run as root, so uploaded files are never owned by root.
++
++    funepi-helper music-list REL
++    funepi-helper music-mkdir REL NAME
++    funepi-helper music-rename REL NEWNAME
++    funepi-helper music-delete REL
++    funepi-helper music-target REL NAME        # where an upload may be written
++    funepi-helper music-cover REL              # cover image of an album folder
++    funepi-helper music-usage
++    funepi-helper status
++    funepi-helper sys-info
++  as root (Cockpit administrative access):
++    funepi-helper player-restart
++    funepi-helper config-set KEY=VALUE ...
++    funepi-helper os-check
++    funepi-helper os-upgrade                   # starts a background job
++    funepi-helper funeos-fetch                 # download the release package
++    funepi-helper funeos-update FILE SHA256    # verify and install a package (background job)
++    funepi-helper job-status UNIT
++    funepi-helper share-password USER          # new password on stdin, twice
++    funepi-helper power reboot|poweroff
++    funepi-helper outputs | drives              # setup: displays and drives found
++    funepi-helper set-dac boss|katana|none      # boot config; needs a restart
++    funepi-helper storage-use sd|/dev/PART 0|1  # move the library (1 = copy music across); background job
++    funepi-helper setup-done
++"""
++
++import hashlib
++import json
++import os
++import re
++import shutil
++import stat
++import subprocess
++import sys
++import tarfile
++import time
++
++CONF = "/etc/funeos/funeos.conf"
++INSTALL_CONF = "/etc/funeos/install.conf"
++UPDATE_CONF = "/etc/funepi/update.conf"
++UPLOADS = "/var/lib/funepi/uploads"
++STAGING = "/var/lib/funepi/staging"
++DEFAULT_LIBRARY = "/var/lib/funeos/music"
++DEFAULT_UPDATE_URL = "https://github.com/Michael7140hz/FunePI/raw/main/release/funeos-rpi-prebuilt.tar.gz"
++MAX_PACKAGE = 300 * 1024 * 1024
++MAX_COVER = 3 * 1024 * 1024
++
++AUDIO = {".mp3", ".flac", ".wav", ".aif", ".aiff", ".aifc", ".caf", ".m4a", ".mp4", ".m4b", ".alac",
++         ".aac", ".ogg", ".oga", ".opus", ".wv"}
++IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
++EXTRAS = {".lrc", ".cue", ".m3u", ".m3u8", ".txt", ".nfo", ".log"}
++COVER_NAMES = ("cover", "folder", "front", "album", "albumart", "albumartsmall")
++
++# Settings the web page may change, with the values each accepts.
++SETTINGS = {
++    "FUNEOS_ROTATE": re.compile(r"(90|270)"),
++    "FUNEOS_OUTPUT": re.compile(r"[A-Za-z0-9-]{0,32}"),
++    "FUNEOS_CARD": re.compile(r"[A-Za-z0-9_]{0,32}"),
++    "FUNEOS_VOLUME_CTL": re.compile(r"[A-Za-z0-9 ]{0,40}"),
++}
++UNITS = {"funepi-os-upgrade", "funepi-funeos-update", "funepi-storage"}
++
++
++class Refused(Exception):
++    pass
++
++
++def out(obj):
++    json.dump(obj, sys.stdout, ensure_ascii=False)
++    sys.stdout.write("\n")
++
++
++def need_root():
++    if os.geteuid() != 0:
++        raise Refused("this needs administrative access: turn it on at the top of Cockpit")
++
++
++def not_root():
++    if os.geteuid() == 0:
++        raise Refused("music is managed with your own account, not as root")
++
++
++def read_conf(path):
++    vals = {}
++    try:
++        with open(path, encoding="utf-8") as f:
++            for line in f:
++                m = re.match(r"\s*([A-Z_][A-Z0-9_]*)=(.*)$", line)
++                if m:
++                    v = m.group(2).strip()
++                    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
++                        v = v[1:-1]
++                    vals[m.group(1)] = v
++    except FileNotFoundError:
++        pass
++    return vals
++
++
++def library():
++    lib = read_conf(CONF).get("FUNEOS_LIBRARY") or DEFAULT_LIBRARY
++    if not os.path.isabs(lib):
++        raise Refused("FUNEOS_LIBRARY in %s must be an absolute path" % CONF)
++    return os.path.realpath(lib)
++
++
++def library_ready():
++    """Refuse to write when the music drive is configured but unplugged (it would land on the SD card)."""
++    mount = read_conf(CONF).get("FUNEOS_MOUNT", "")
++    if mount and not os.path.ismount(mount):
++        raise Refused("the music drive isn't connected: plug it in (or switch back to the SD card in setup)")
++
++
++def check_name(name):
++    """One file or folder name: no slashes, no hidden or dot names, no control characters."""
++    if not isinstance(name, str) or not name or name in (".", ".."):
++        raise Refused("empty or reserved name")
++    if "/" in name or "\\" in name or "\0" in name:
++        raise Refused("a name can't contain slashes")
++    if name.startswith("."):
++        raise Refused("names starting with a dot are hidden; pick another name")
++    if any(ord(c) < 32 or ord(c) == 127 for c in name):
++        raise Refused("a name can't contain control characters")
++    if len(name.encode("utf-8", "surrogateescape")) > 255:
++        raise Refused("that name is too long")
++    if name != name.strip():
++        raise Refused("a name can't start or end with a space")
++    return name
++
++
++def resolve(rel, must_exist=True):
++    """Absolute path of REL inside the library, refusing symlinks and anything outside it."""
++    root = library()
++    if rel in ("", "/", "."):
++        parts = []
++    else:
++        if len(rel) > 4096 or rel.startswith("/"):
++            raise Refused("bad path")
++        parts = [check_name(p) for p in rel.split("/")]
++    path = root
++    for p in parts:
++        path = os.path.join(path, p)
++        try:
++            st = os.lstat(path)
++        except FileNotFoundError:
++            if must_exist:
++                raise Refused("%s no longer exists" % "/".join(parts))
++            st = None
++        if st is not None and stat.S_ISLNK(st.st_mode):
++            raise Refused("links are not followed")
++    real = os.path.realpath(path)
++    if os.path.commonpath([root, real]) != root:
++        raise Refused("that path is outside the music library")
++    return path
++
++
++def kind(name, is_dir):
++    if is_dir:
++        return "folder"
++    ext = os.path.splitext(name)[1].lower()
++    if ext in AUDIO:
++        return "audio"
++    if ext in IMAGES:
++        return "image"
++    return "other"
++
++
++def cmd_music_list(rel):
++    not_root()
++    path = resolve(rel)
++    if not os.path.isdir(path):
++        raise Refused("not a folder")
++    items = []
++    with os.scandir(path) as it:
++        for e in it:
++            if e.name.startswith("."):
++                continue
++            try:
++                st = e.stat(follow_symlinks=False)
++            except OSError:
++                continue
++            if stat.S_ISLNK(st.st_mode):
++                continue
++            d = stat.S_ISDIR(st.st_mode)
++            item = {"name": e.name, "kind": kind(e.name, d), "size": 0 if d else st.st_size, "mtime": int(st.st_mtime)}
++            if d:
++                try:
++                    with os.scandir(e.path) as sub:
++                        names = [s.name for s in sub if not s.name.startswith(".")]
++                    item["count"] = len(names)
++                    item["tracks"] = sum(1 for n in names if os.path.splitext(n)[1].lower() in AUDIO)
++                    item["cover"] = find_cover(e.path, names) is not None
++                except OSError:
++                    item["count"] = 0
++            items.append(item)
++    items.sort(key=lambda i: (i["kind"] != "folder", i["name"].casefold()))
++    mount = read_conf(CONF).get("FUNEOS_MOUNT", "")
++    out({"path": rel.strip("/"), "items": items, "writable": os.access(path, os.W_OK),
++         "drive_missing": bool(mount) and not os.path.ismount(mount)})
++
++
++def find_cover(folder, names=None):
++    if names is None:
++        names = os.listdir(folder)
++    best = None
++    for n in names:
++        stem, ext = os.path.splitext(n)
++        if ext.lower() in (".jpg", ".jpeg", ".png", ".webp") and stem.lower() in COVER_NAMES:
++            p = os.path.join(folder, n)
++            try:
++                st = os.lstat(p)
++            except OSError:
++                continue
++            if stat.S_ISREG(st.st_mode) and 0 < st.st_size <= MAX_COVER:
++                rank = COVER_NAMES.index(stem.lower())
++                if best is None or rank < best[0]:
++                    best = (rank, p)
++    return best[1] if best else None
++
++
++def cmd_music_cover(rel):
++    not_root()
++    path = resolve(rel)
++    p = find_cover(path) if os.path.isdir(path) else None
++    out({"path": p})
++
++
++def cmd_music_mkdir(rel, name):
++    not_root()
++    library_ready()
++    parent = resolve(rel)
++    target = os.path.join(parent, check_name(name))
++    resolve(os.path.relpath(target, library()), must_exist=False)
++    os.mkdir(target, 0o2775)
++    out({"ok": True})
++
++
++def cmd_music_rename(rel, newname):
++    not_root()
++    library_ready()
++    if rel.strip("/") in ("", "."):
++        raise Refused("the library itself can't be renamed")
++    src = resolve(rel)
++    dst = os.path.join(os.path.dirname(src), check_name(newname))
++    if os.path.lexists(dst):
++        raise Refused("something called %s is already there" % newname)
++    os.rename(src, dst)
++    out({"ok": True})
++
++
++def cmd_music_delete(rel):
++    not_root()
++    library_ready()
++    if rel.strip("/") in ("", "."):
++        raise Refused("the library itself can't be deleted")
++    path = resolve(rel)
++    st = os.lstat(path)
++    if stat.S_ISDIR(st.st_mode):
++        shutil.rmtree(path)
++    else:
++        os.unlink(path)
++    out({"ok": True})
++
++
++def cmd_music_target(rel, name):
++    """Validate an upload: returns the absolute path it may be written to.
++
++    REL is the folder (relative to the library); NAME may contain sub-folders
++    (from a folder upload), which are created here.
++    """
++    not_root()
++    library_ready()
++    parts = [check_name(p) for p in name.split("/")]
++    if len(parts) > 8:
++        raise Refused("folders nested too deep")
++    ext = os.path.splitext(parts[-1])[1].lower()
++    if ext not in AUDIO | IMAGES | EXTRAS:
++        raise Refused("not a music, cover or lyrics file")
++    folder = resolve(rel)
++    for p in parts[:-1]:
++        folder = os.path.join(folder, p)
++        relf = os.path.relpath(folder, library())
++        resolve(relf, must_exist=False)
++        try:
++            os.mkdir(folder, 0o2775)
++        except FileExistsError:
++            pass
++    target = os.path.join(folder, parts[-1])
++    resolve(os.path.relpath(target, library()), must_exist=False)
++    out({"path": target, "exists": os.path.lexists(target)})
++
++
++def cmd_music_chmod(rel, name):
++    """After an upload: make the new file readable by the funeos group (the player)."""
++    not_root()
++    path = resolve(rel.rstrip("/") + "/" + name if rel.strip("/") else name)
++    st = os.lstat(path)
++    if stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid():
++        os.chmod(path, 0o664)
++    out({"ok": True})
++
++
++def cmd_music_usage():
++    lib = library()
++    du = shutil.disk_usage(lib)
++    files = size = 0
++    deadline = time.monotonic() + 4
++    complete = True
++    for dirpath, dirnames, filenames in os.walk(lib):
++        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
++        for n in filenames:
++            if os.path.splitext(n)[1].lower() in AUDIO:
++                try:
++                    st = os.lstat(os.path.join(dirpath, n))
++                except OSError:
++                    continue
++                if stat.S_ISREG(st.st_mode):        # links are not part of the library
++                    files += 1
++                    size += st.st_size
++        if time.monotonic() > deadline:
++            complete = False
++            break
++    out({"total": du.total, "used": du.used, "free": du.free, "tracks": files, "bytes": size, "complete": complete})
++
++
++def systemctl(*args):
++    return subprocess.run(["systemctl", *args], capture_output=True, text=True)
++
++
++def cmd_status():
++    conf = read_conf(CONF)
++    show = systemctl("show", "funeos.service", "--property=ActiveState,SubState,ActiveEnterTimestamp,NRestarts")
++    svc = dict(l.split("=", 1) for l in show.stdout.splitlines() if "=" in l)
++    cards = []
++    try:
++        with open("/proc/asound/cards", encoding="utf-8") as f:
++            for line in f:
++                m = re.match(r"\s*(\d+)\s+\[(\S+)\s*\]:\s*(.*)", line)
++                if m:
++                    cards.append({"index": int(m.group(1)), "id": m.group(2), "name": m.group(3).strip()})
++    except OSError:
++        pass
++    version = ""
++    try:
++        with open("/opt/funeos/VERSION", encoding="utf-8") as f:
++            version = f.read().strip()
++    except OSError:
++        pass
++    inst = read_conf(INSTALL_CONF)
++    out({
++        "service": svc,
++        "settings": {k: conf.get(k, "") for k in SETTINGS},
++        "library": conf.get("FUNEOS_LIBRARY") or DEFAULT_LIBRARY,
++        "cards": cards,
++        "version": version,
++        "dac": inst.get("DAC", ""),
++        "reboot_required": os.path.exists("/run/reboot-required"),
++        "jobs": {u: systemctl("is-active", u + ".service").stdout.strip() for u in sorted(UNITS)},
++        "update_url": read_conf(UPDATE_CONF).get("URL") or DEFAULT_UPDATE_URL,
++        "setup_done": os.path.exists(SETUP_DONE),
++        "mount": conf.get("FUNEOS_MOUNT", ""),
++        "user": inst.get("USER", ""),
++    })
++
++
++def first_line(path):
++    try:
++        with open(path, encoding="utf-8", errors="replace") as f:
++            return f.read().strip("\0\n ")
++    except OSError:
++        return ""
++
++
++def cmd_sys_info():
++    os_release = read_conf("/etc/os-release")
++    mem = {}
++    for line in first_line("/proc/meminfo").splitlines():
++        k, _, v = line.partition(":")
++        mem[k] = int(v.split()[0]) * 1024 if v.split() else 0
++    temp = first_line("/sys/class/thermal/thermal_zone0/temp")
++    addrs = []
++    try:
++        j = json.loads(subprocess.run(["ip", "-j", "addr"], capture_output=True, text=True).stdout or "[]")
++        for link in j:
++            if link.get("ifname") == "lo":
++                continue
++            for a in link.get("addr_info", []):
++                if a.get("scope") == "global" or a.get("family") == "inet":
++                    addrs.append({"if": link["ifname"], "addr": a.get("local", ""), "family": a.get("family")})
++    except (ValueError, OSError):
++        pass
++    share = systemctl("is-active", "smbd.service").stdout.strip()
++    fw = systemctl("is-active", "funepi-firewall.service").stdout.strip()
++    root = shutil.disk_usage("/")
++    out({
++        "hostname": os.uname().nodename,
++        "model": first_line("/proc/device-tree/model"),
++        "os": os_release.get("PRETTY_NAME", ""),
++        "kernel": os.uname().release,
++        "uptime": float(first_line("/proc/uptime").split()[0] or 0),
++        "load": first_line("/proc/loadavg").split()[:3],
++        "temp_c": round(int(temp) / 1000, 1) if temp.isdigit() else None,
++        "mem_total": mem.get("MemTotal", 0), "mem_avail": mem.get("MemAvailable", 0),
++        "disk_total": root.total, "disk_free": root.free,
++        "addresses": addrs,
++        "share": share, "firewall": fw,
++    })
++
++
++def cmd_player_restart():
++    need_root()
++    r = systemctl("restart", "funeos.service")
++    if r.returncode:
++        raise Refused(r.stderr.strip() or "restart failed")
++    out({"ok": True})
++
++
++def cmd_config_set(pairs):
++    need_root()
++    changes = {}
++    for p in pairs:
++        key, sep, val = p.partition("=")
++        if not sep or key not in SETTINGS:
++            raise Refused("%s can't be changed here" % key)
++        if not SETTINGS[key].fullmatch(val):
++            raise Refused("%s isn't a valid value for %s" % (val, key))
++        changes[key] = val
++    write_conf(changes)
++    if "FUNEOS_ROTATE" in changes:
++        subprocess.run(["/usr/local/sbin/funeos-touch-rotate", changes["FUNEOS_ROTATE"]], capture_output=True)
++    r = systemctl("restart", "funeos.service")
++    out({"ok": r.returncode == 0, "error": r.stderr.strip()})
++
++
++APT_ENV = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LC_ALL="C.UTF-8")
++
++
++def cmd_os_check():
++    need_root()
++    upd = subprocess.run(["apt-get", "-q", "update"], capture_output=True, text=True, env=APT_ENV)
++    sim = subprocess.run(["apt-get", "-s", "-q", "full-upgrade"], capture_output=True, text=True, env=APT_ENV)
++    pkgs = []
++    for line in sim.stdout.splitlines():
++        m = re.match(r"Inst (\S+) (?:\[(\S+)\] )?\((\S+) (.*?)\)", line)
++        if m:
++            pkgs.append({"name": m.group(1), "from": m.group(2) or "", "to": m.group(3),
++                         "security": "security" in m.group(4)})
++    out({"ok": upd.returncode == 0 and sim.returncode == 0, "packages": pkgs,
++         "error": (upd.stderr + sim.stderr).strip()[-2000:],
++         "reboot_required": os.path.exists("/run/reboot-required")})
++
++
++def start_job(unit, argv):
++    """Run ARGV as a transient system service, so it finishes even if the browser goes away."""
++    if systemctl("is-active", unit + ".service").stdout.strip() in ("active", "activating"):
++        raise Refused("that is already running")
++    subprocess.run(["systemctl", "reset-failed", unit + ".service"], capture_output=True)
++    # --no-block: return as soon as it's queued. No --collect, so a failed job stays loaded and the page can see it failed.
++    r = subprocess.run(["systemd-run", "--unit=" + unit, "--no-block", "--quiet",
++                        "--property=Type=oneshot", "--description=FunePI " + unit, *argv],
++                       capture_output=True, text=True)
++    if r.returncode:
++        raise Refused(r.stderr.strip() or "could not start the job")
++    out({"ok": True, "unit": unit})
++
++
++def cmd_os_upgrade():
++    need_root()
++    start_job("funepi-os-upgrade", ["/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-y", "-q",
++                                    "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
++                                    "full-upgrade"])
++
++
++def cmd_job_status(unit):
++    if unit not in UNITS:
++        raise Refused("unknown job")
++    show = systemctl("show", unit + ".service", "--property=ActiveState,Result,ExecMainStatus")
++    props = dict(l.split("=", 1) for l in show.stdout.splitlines() if "=" in l)
++    out(props)
++
++
++def sha256_of(path):
++    h = hashlib.sha256()
++    with open(path, "rb") as f:
++        for chunk in iter(lambda: f.read(1 << 20), b""):
++            h.update(chunk)
++    return h.hexdigest()
++
++
++def prepare_uploads():
++    os.makedirs(UPLOADS, mode=0o770, exist_ok=True)
++
++
++def cmd_funeos_fetch():
++    """Download the release package and its checksum file into the uploads folder."""
++    need_root()
++    url = read_conf(UPDATE_CONF).get("URL") or DEFAULT_UPDATE_URL
++    if not re.fullmatch(r"https://[A-Za-z0-9.-]+/[A-Za-z0-9._/~%-]+\.tar\.gz", url):
++        raise Refused("the update URL in %s must be an https link to a .tar.gz" % UPDATE_CONF)
++    prepare_uploads()
++    pkg = os.path.join(UPLOADS, "download.tar.gz")
++    shafile = pkg + ".sha256"
++    for u, dst, limit in ((url + ".sha256", shafile, 4096), (url, pkg, MAX_PACKAGE)):
++        r = subprocess.run(["curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2",
++                            "--max-filesize", str(limit), "--max-time", "900", "-o", dst + ".part", u],
++                           capture_output=True, text=True)
++        if r.returncode:
++            for f in (dst + ".part",):
++                if os.path.exists(f):
++                    os.unlink(f)
++            raise Refused("download failed: %s" % (r.stderr.strip() or u))
++        os.replace(dst + ".part", dst)
++    m = re.match(r"\s*([0-9a-fA-F]{64})\b", open(shafile, encoding="utf-8", errors="replace").read())
++    if not m:
++        raise Refused("the downloaded .sha256 file has no checksum in it")
++    actual = sha256_of(pkg)
++    out({"file": pkg, "sha256": m.group(1).lower(), "actual": actual, "match": actual == m.group(1).lower()})
++
++
++def check_package(path):
++    names = []
++    total = 0
++    with tarfile.open(path, "r:gz") as tf:
++        for m in tf:
++            n = m.name
++            if n.startswith("/") or ".." in n.split("/") or not (n == "funeos-rpi" or n.startswith("funeos-rpi/")):
++                raise Refused("the package contains an unexpected path: %s" % n[:200])
++            if not (m.isreg() or m.isdir()):
++                raise Refused("the package contains a link or special file: %s" % n[:200])
++            total += m.size
++            if total > 4 * MAX_PACKAGE:
++                raise Refused("the package unpacks too large")
++            names.append(n)
++    for need in ("funeos-rpi/install.sh", "funeos-rpi/stage/bin/funeos", "funeos-rpi/stage/VERSION"):
++        if need not in names:
++            raise Refused("this isn't a funeOS Pi package (no %s)" % need)
++
++
++def cmd_funeos_update(path, expected):
++    need_root()
++    if not re.fullmatch(r"[0-9a-fA-F]{64}", expected or ""):
++        raise Refused("paste the 64-character SHA-256 checksum from the .sha256 file")
++    if os.path.dirname(os.path.abspath(path)) != UPLOADS or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", os.path.basename(path)):
++        raise Refused("the package must be in %s" % UPLOADS)
++    os.makedirs(STAGING, mode=0o700, exist_ok=True)
++    os.chmod(STAGING, 0o700)
++    import tempfile
++    dest = tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=STAGING)
++    try:
++        # Copy into root-only staging first (never following a link), then check and unpack the copy,
++        # so the upload can't be swapped between the checks and the install.
++        copy = os.path.join(dest, "package.tar.gz")
++        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
++        with os.fdopen(fd, "rb") as src:
++            st = os.fstat(src.fileno())
++            if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_PACKAGE:
++                raise Refused("not a package file")
++            with open(copy, "wb") as dst:
++                shutil.copyfileobj(src, dst, 1 << 20)
++        actual = sha256_of(copy)
++        if actual != expected.lower():
++            raise Refused("checksum mismatch: the file is %s, expected %s" % (actual, expected.lower()))
++        try:
++            check_package(copy)
++            with tarfile.open(copy, "r:gz") as tf:
++                tf.extractall(dest, filter="data")
++        except tarfile.TarError:
++            raise Refused("not a valid .tar.gz package")
++        os.unlink(copy)
++    except BaseException:
++        shutil.rmtree(dest, ignore_errors=True)
++        raise
++    for root_dir, dirs, files in os.walk(dest):
++        for d in dirs:
++            os.chown(os.path.join(root_dir, d), 0, 0)
++        for f in files:
++            os.chown(os.path.join(root_dir, f), 0, 0)
++    inst = read_conf(INSTALL_CONF)
++    argv = [os.path.join(dest, "funeos-rpi", "install.sh"), "--dac", inst.get("DAC") or "none",
++            "--rotate", read_conf(CONF).get("FUNEOS_ROTATE") or inst.get("ROTATE") or "90"]
++    if inst.get("USER"):
++        argv += ["--user", inst["USER"]]
++    if inst.get("ADMIN") == "0":
++        argv += ["--no-admin"]
++    with open(os.path.join(dest, "SHA256"), "w") as f:
++        f.write(actual + "\n")
++    # keep only the newest three staged versions
++    old = sorted(d for d in os.listdir(STAGING) if re.match(r"\d{8}-\d{6}-", d))[:-3]
++    for d in old:
++        shutil.rmtree(os.path.join(STAGING, d), ignore_errors=True)
++    os.unlink(path)
++    for extra in (path + ".sha256",):
++        if os.path.lexists(extra):
++            os.unlink(extra)
++    start_job("funepi-funeos-update", ["/bin/bash", *argv])
++
++
++def cmd_share_password(user):
++    need_root()
++    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user or "") or user in ("root", "funeos"):
++        raise Refused("not a valid account for the share")
++    import grp
++    import pwd
++    try:
++        pwd.getpwnam(user)
++    except KeyError:
++        raise Refused("no such account")
++    if user not in grp.getgrnam("funeos").gr_mem:
++        raise Refused("%s isn't in the funeos group, so the share wouldn't let it in" % user)
++    pw = sys.stdin.readline().rstrip("\n")
++    pw2 = sys.stdin.readline().rstrip("\n")
++    if pw != pw2:
++        raise Refused("the two passwords don't match")
++    if len(pw) < 8:
++        raise Refused("use at least 8 characters")
++    r = subprocess.run(["smbpasswd", "-a", "-s", user], input=pw + "\n" + pw + "\n", capture_output=True, text=True)
++    if r.returncode:
++        raise Refused(r.stderr.strip() or "smbpasswd failed")
++    subprocess.run(["smbpasswd", "-e", user], capture_output=True)
++    out({"ok": True})
++
++
++# ---- first-time setup --------------------------------------------------------------
++
++SETUP_DONE = "/etc/funepi/setup-done"
++FSTAB_BEGIN = "# >>> FunePI music drive (web panel setup) >>>"
++FSTAB_END = "# <<< FunePI music drive <<<"
++CFG_BEGIN = "# >>> funeOS (build/rpi/install.sh) >>>"
++CFG_END = "# <<< funeOS <<<"
++DAC_OVERLAYS = {"boss": "allo-boss-dac-pcm512x-audio", "katana": "allo-katana-dac-audio", "none": ""}
++DRIVE_FS = {"ext4", "vfat", "exfat", "ntfs"}
++BOOT_CONFIGS = ("/boot/firmware/config.txt", "/boot/config.txt")
++
++
++def cmd_outputs():
++    """Connected display outputs, e.g. HDMI-A-1 or DSI-1, from the kernel (no Wayland needed)."""
++    outs = []
++    base = "/sys/class/drm"
++    for n in sorted(os.listdir(base)) if os.path.isdir(base) else []:
++        m = re.fullmatch(r"card\d+-(.+)", n)
++        if m and first_line(os.path.join(base, n, "status")) == "connected":
++            outs.append(m.group(1))
++    out({"outputs": outs, "current": read_conf(CONF).get("FUNEOS_OUTPUT", "")})
++
++
++def library_mount_source():
++    """Device mounted on the library folder, or '' when the library lives on the SD card."""
++    lib = library()
++    try:
++        with open("/proc/self/mountinfo", encoding="utf-8") as f:
++            for line in f:
++                parts = line.split()
++                sep = parts.index("-")
++                if parts[4] == lib:
++                    return parts[sep + 2]
++    except (OSError, ValueError, IndexError):
++        pass
++    return ""
++
++
++def root_disk():
++    """The disk the system boots from (e.g. mmcblk0 or sda), which is never offered as a music drive."""
++    r = subprocess.run(["findmnt", "-n", "-o", "SOURCE", "/"], capture_output=True, text=True)
++    src = r.stdout.strip()
++    pk = subprocess.run(["lsblk", "-n", "-o", "PKNAME", src], capture_output=True, text=True).stdout.strip()
++    return pk.splitlines()[0] if pk else os.path.basename(src)
++
++
++def list_drives():
++    r = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,PKNAME,TYPE,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINTS,MODEL,TRAN,RM,HOTPLUG"],
++                       capture_output=True, text=True)
++    data = json.loads(r.stdout or '{"blockdevices": []}')
++    rootdisk = root_disk()
++    current = library_mount_source()
++    drives = []
++
++    def walk(devs, model="", tran=""):
++        for d in devs:
++            m = d.get("model") or model
++            t = d.get("tran") or tran
++            if d.get("type") == "disk" and d.get("name") == rootdisk:
++                continue
++            if d.get("type") in ("part", "disk") and d.get("fstype"):
++                mps = [p for p in (d.get("mountpoints") or []) if p]
++                drives.append({
++                    "path": d.get("path"), "size": int(d.get("size") or 0), "fstype": d.get("fstype"),
++                    "label": d.get("label") or "", "uuid": d.get("uuid") or "", "model": (m or "").strip(),
++                    "bus": t or "", "mounted": mps, "supported": d.get("fstype") in DRIVE_FS and bool(d.get("uuid")),
++                    "current": d.get("path") == current,
++                })
++            walk(d.get("children") or [], m, t)
++
++    walk(data.get("blockdevices", []))
++    return drives
++
++
++def cmd_drives():
++    lib = library()
++    du = shutil.disk_usage(lib)
++    out({"drives": list_drives(), "library": lib, "on_drive": bool(library_mount_source()),
++         "sd_free": du.free, "sd_total": du.total})
++
++
++def cmd_set_dac(dac):
++    need_root()
++    if dac not in DAC_OVERLAYS:
++        raise Refused("pick boss, katana or none")
++    cfg = next((c for c in BOOT_CONFIGS if os.path.exists(c)), None)
++    if cfg is None:
++        raise Refused("no config.txt in /boot/firmware or /boot")
++    with open(cfg, encoding="utf-8") as f:
++        lines = f.read().splitlines()
++    kept, skip = [], False
++    for line in lines:
++        if line == CFG_BEGIN:
++            skip = True
++        elif line == CFG_END:
++            skip = False
++        elif not skip:
++            kept.append(line)
++    block = [CFG_BEGIN, "[all]"]
++    if DAC_OVERLAYS[dac]:
++        block += ["dtparam=audio=off", "dtoverlay=" + DAC_OVERLAYS[dac]]
++    block.append(CFG_END)
++    shutil.copy2(cfg, cfg + ".funeos-bak-" + time.strftime("%Y%m%d%H%M%S"))
++    tmp = cfg + ".funepi-new"
++    with open(tmp, "w", encoding="utf-8") as f:
++        f.write("\n".join(kept + block) + "\n")
++    os.replace(tmp, cfg)
++    set_install_conf("DAC", dac)
++    # an empty card setting means "detect the DAC", which is right after a change
++    cur = read_conf(CONF)
++    if cur.get("FUNEOS_CARD"):
++        write_conf({"FUNEOS_CARD": ""})
++    open("/run/reboot-required", "a").close()
++    out({"ok": True, "reboot": True})
++
++
++def set_install_conf(key, value):
++    vals = read_conf(INSTALL_CONF)
++    vals[key] = value
++    os.makedirs(os.path.dirname(INSTALL_CONF), exist_ok=True)
++    with open(INSTALL_CONF + ".new", "w", encoding="utf-8") as f:
++        f.write("# Choices made at install or in the FunePI setup; reused when funeOS updates itself.\n")
++        for k in sorted(vals):
++            f.write("%s=%s\n" % (k, vals[k]))
++    os.replace(INSTALL_CONF + ".new", INSTALL_CONF)
++
++
++def write_conf(changes):
++    """Replace KEY=value lines in funeos.conf (values already validated)."""
++    with open(CONF, encoding="utf-8") as f:
++        lines = f.read().splitlines()
++    seen = set()
++    fmt = lambda k, v: '%s="%s"' % (k, v) if " " in v else "%s=%s" % (k, v)
++    for i, line in enumerate(lines):
++        m = re.match(r"\s*([A-Z_][A-Z0-9_]*)=", line)
++        if m and m.group(1) in changes:
++            lines[i] = fmt(m.group(1), changes[m.group(1)])
++            seen.add(m.group(1))
++    lines += [fmt(k, v) for k, v in changes.items() if k not in seen]
++    tmp = CONF + ".funepi-new"
++    with open(tmp, "w", encoding="utf-8") as f:
++        f.write("\n".join(lines) + "\n")
++    os.chmod(tmp, 0o644)
++    os.replace(tmp, CONF)
++
++
++def cmd_storage_use(target, copy):
++    """Check the choice, then do the work as a background job (copying can take a while)."""
++    need_root()
++    if copy not in ("0", "1"):
++        raise Refused("bad copy flag")
++    if target != "sd":
++        d = next((x for x in list_drives() if x["path"] == target), None)
++        if d is None:
++            raise Refused("that drive isn't connected any more")
++        if not d["supported"]:
++            raise Refused("this drive's format (%s) can't be used; ext4, exFAT, FAT32 and NTFS work" % d["fstype"])
++        if any(m in ("/", "/boot", "/boot/firmware") for m in d["mounted"]):
++            raise Refused("that is the system drive")
++    start_job("funepi-storage", ["/usr/libexec/funepi/funepi-helper", "_storage-apply", target, copy])
++
++
++def run_log(argv, check=True):
++    print("$ " + " ".join(argv), flush=True)
++    r = subprocess.run(argv)
++    if check and r.returncode:
++        raise Refused("%s failed (exit %d)" % (argv[0], r.returncode))
++    return r.returncode
++
++
++def fstab_without_block():
++    with open("/etc/fstab", encoding="utf-8") as f:
++        lines = f.read().splitlines()
++    kept, skip = [], False
++    for line in lines:
++        if line == FSTAB_BEGIN:
++            skip = True
++        elif line == FSTAB_END:
++            skip = False
++        elif not skip:
++            kept.append(line)
++    return kept
++
++
++def write_fstab(lines):
++    shutil.copy2("/etc/fstab", "/etc/fstab.funepi-bak")
++    with open("/etc/fstab.funepi-new", "w", encoding="utf-8") as f:
++        f.write("\n".join(lines) + "\n")
++    os.replace("/etc/fstab.funepi-new", "/etc/fstab")
++    run_log(["systemctl", "daemon-reload"])
++
++
++def cmd_storage_apply(target, copy):
++    """Runs inside the funepi-storage job. Mounts the chosen drive over the library folder."""
++    need_root()
++    lib = library()
++    import grp
++    gid = grp.getgrnam("funeos").gr_gid
++    import pwd
++    uid = pwd.getpwnam("funeos").pw_uid
++    print("stopping the player and the music share", flush=True)
++    run_log(["systemctl", "stop", "funeos.service", "smbd.service"], check=False)
++    try:
++        if library_mount_source():
++            print("unmounting the current music drive", flush=True)
++            run_log(["umount", lib])
++        if target == "sd":
++            write_fstab(fstab_without_block())
++            write_conf({"FUNEOS_MOUNT": ""})
++            os.chown(lib, uid, gid)
++            os.chmod(lib, 0o2770)
++            print("music now lives on the SD card again", flush=True)
++            return
++        d = next((x for x in list_drives() if x["path"] == target), None)
++        if d is None or not d["supported"]:
++            raise Refused("the drive went away or can't be used")
++        fs = d["fstype"]
++        if fs == "ext4":
++            fstype, opts = "ext4", "defaults,noatime,nofail,x-systemd.device-timeout=10s"
++        else:
++            fstype = {"vfat": "vfat", "exfat": "exfat", "ntfs": "ntfs3"}[fs]
++            opts = "noatime,nofail,x-systemd.device-timeout=10s,uid=%d,gid=%d,dmask=0002,fmask=0113" % (uid, gid)
++            if fs == "vfat":
++                opts += ",utf8"
++        for m in d["mounted"]:
++            print("unmounting %s from %s" % (target, m), flush=True)
++            run_log(["umount", m])
++        staging = "/run/funepi-newdrive"
++        os.makedirs(staging, exist_ok=True)
++        run_log(["mount", "-t", fstype, "-o", opts.replace(",nofail", "").replace(",x-systemd.device-timeout=10s", ""),
++                 "UUID=" + d["uuid"], staging])
++        try:
++            if fs == "ext4":
++                os.chown(staging, uid, gid)
++                os.chmod(staging, 0o2775)
++            if copy == "1":
++                print("copying the music already on the SD card (existing files on the drive are kept)", flush=True)
++                run_log(["cp", "-r", "-n", "--preserve=timestamps", "--no-preserve=ownership", lib + "/.", staging + "/"])
++                if fs == "ext4":
++                    run_log(["chown", "-R", "funeos:funeos", staging])
++                    run_log(["chmod", "-R", "u+rwX,g+rwX,o-rwx", staging])
++                print("copied. the copies on the SD card are hidden while the drive is mounted; "
++                      "switch back to the SD card to delete them if you need the space.", flush=True)
++        finally:
++            run_log(["umount", staging], check=False)
++        lines = fstab_without_block() + [FSTAB_BEGIN,
++                                         "UUID=%s  %s  %s  %s  0  %d" % (d["uuid"], lib, fstype, opts, 2 if fs == "ext4" else 0),
++                                         FSTAB_END]
++        write_fstab(lines)
++        run_log(["mount", lib])
++        write_conf({"FUNEOS_MOUNT": lib})
++        print("music now lives on %s (%s)" % (d["label"] or d["model"] or target, fs), flush=True)
++    finally:
++        run_log(["systemctl", "start", "smbd.service"], check=False)
++        run_log(["systemctl", "start", "funeos.service"], check=False)
++
++
++def cmd_setup_done():
++    need_root()
++    os.makedirs(os.path.dirname(SETUP_DONE), exist_ok=True)
++    with open(SETUP_DONE, "w") as f:
++        f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
++    out({"ok": True})
++
++
++def cmd_power(action):
++    need_root()
++    if action not in ("reboot", "poweroff"):
++        raise Refused("unknown power action")
++    subprocess.Popen(["systemctl", "--no-block", action])
++    out({"ok": True})
++
++
++COMMANDS = {
++    "music-list": (cmd_music_list, 1), "music-mkdir": (cmd_music_mkdir, 2), "music-rename": (cmd_music_rename, 2),
++    "music-delete": (cmd_music_delete, 1), "music-target": (cmd_music_target, 2), "music-cover": (cmd_music_cover, 1),
++    "music-usage": (cmd_music_usage, 0), "music-chmod": (cmd_music_chmod, 2), "status": (cmd_status, 0), "sys-info": (cmd_sys_info, 0),
++    "player-restart": (cmd_player_restart, 0), "os-check": (cmd_os_check, 0), "os-upgrade": (cmd_os_upgrade, 0),
++    "funeos-fetch": (cmd_funeos_fetch, 0), "funeos-update": (cmd_funeos_update, 2), "job-status": (cmd_job_status, 1),
++    "share-password": (cmd_share_password, 1), "power": (cmd_power, 1),
++    "outputs": (cmd_outputs, 0), "drives": (cmd_drives, 0), "set-dac": (cmd_set_dac, 1),
++    "storage-use": (cmd_storage_use, 2), "_storage-apply": (cmd_storage_apply, 2), "setup-done": (cmd_setup_done, 0),
++}
++
++
++def main(argv):
++    os.umask(0o002)
++    if len(argv) < 2:
++        print(__doc__, file=sys.stderr)
++        return 2
++    name, args = argv[1], argv[2:]
++    try:
++        if name == "config-set":
++            if not args:
++                raise Refused("nothing to change")
++            cmd_config_set(args)
++            return 0
++        if name not in COMMANDS or len(args) != COMMANDS[name][1]:
++            raise Refused("unknown command")
++        COMMANDS[name][0](*args)
++        return 0
++    except Refused as e:
++        out({"error": str(e)})
++    except OSError as e:
++        out({"error": e.strerror or str(e)})
++    # The web page reads {"error": ...}; only the background jobs need a failing exit status.
++    return 1 if name.startswith("_") else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv))
+diff --git a/build/rpi/admin/install-admin.sh b/build/rpi/admin/install-admin.sh
+new file mode 100644
+index 00000000..ffa92d5b
+--- /dev/null
++++ b/build/rpi/admin/install-admin.sh
+@@ -0,0 +1,88 @@
++# shellcheck shell=bash
++# FunePI web panel, Music share and home-network firewall. Sourced by build/rpi/install.sh
++# (skip it with --no-admin); uses $admin_src, $who and die() from there.
++# shellcheck disable=SC2154  # admin_src and who are set by install.sh
++
++echo "install: web panel packages"
++# Cockpit from trixie-backports: trixie's own 337 has open denial-of-service CVEs that need
++# no login (CVE-2026-91149, -91150), fixed upstream in 368/372.
++keyring=
++for k in /usr/share/keyrings/debian-archive-keyring.pgp /usr/share/keyrings/debian-archive-keyring.gpg; do
++    [[ -f $k ]] && { keyring=$k; break; }
++done
++src=/etc/apt/sources.list.d/funepi-backports.sources
++if ! grep -rqsE '^[^#]*trixie-backports' /etc/apt/sources.list /etc/apt/sources.list.d/ || [[ -f $src ]]; then
++    [[ -n $keyring ]] || die "no Debian archive keyring found for trixie-backports"
++    printf '%s\n' "# Added by FunePI (build/rpi/install.sh) for Cockpit; removed by uninstall.sh." \
++        "Types: deb" "URIs: http://deb.debian.org/debian" "Suites: trixie-backports" \
++        "Components: main" "Signed-By: $keyring" > "$src"
++fi
++apt-get update
++cockpit_pkgs=(cockpit-ws cockpit-bridge cockpit-system)
++if ! DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -t trixie-backports "${cockpit_pkgs[@]}"; then
++    echo "install: warning: trixie-backports unavailable, using trixie's Cockpit 337 (see the README's security notes)"
++    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${cockpit_pkgs[@]}"
++fi
++DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends samba nftables python3 sudo
++
++echo "install: web panel files"
++install -d -m 0755 /usr/libexec/funepi /usr/share/cockpit/funepi /usr/share/cockpit/funepi/fonts /etc/funepi
++install -m 0755 "$admin_src/funepi-helper" /usr/libexec/funepi/funepi-helper
++for f in manifest.json index.html funepi.css funepi.js; do
++    install -m 0644 "$admin_src/cockpit/funepi/$f" /usr/share/cockpit/funepi/
++done
++for f in /opt/funeos/fonts/selawk*.ttf; do
++    [[ -f $f ]] && install -m 0644 "$f" /usr/share/cockpit/funepi/fonts/
++done
++[[ -f /etc/funepi/update.conf ]] ||
++    printf '%s\n' "# Where the web panel downloads funeOS updates from (an https .tar.gz with a .sha256 beside it)." \
++        "URL=https://github.com/Michael7140hz/FunePI/raw/main/release/funeos-rpi-prebuilt.tar.gz" > /etc/funepi/update.conf
++chmod 0644 /etc/funepi/update.conf
++install -d -o root -g funeos -m 0750 /var/lib/funepi
++install -d -o root -g funeos -m 2770 /var/lib/funepi/uploads
++install -d -o root -g root -m 0700 /var/lib/funepi/staging
++
++echo "install: Cockpit settings"
++[[ -f /etc/cockpit/cockpit.conf && ! -f /etc/cockpit/cockpit.conf.funepi-bak ]] &&
++    cp -p /etc/cockpit/cockpit.conf /etc/cockpit/cockpit.conf.funepi-bak
++install -d -m 0755 /etc/cockpit
++install -m 0644 "$admin_src/cockpit.conf" /etc/cockpit/cockpit.conf
++
++echo "install: Music share"
++[[ -f /etc/samba/smb.conf && ! -f /etc/samba/smb.conf.funepi-bak ]] && cp -p /etc/samba/smb.conf /etc/samba/smb.conf.funepi-bak
++sed "s#@@LIBRARY@@#/var/lib/funeos/music#" "$admin_src/smb.conf" > /etc/samba/smb.conf.funepi-new
++testparm -s /etc/samba/smb.conf.funepi-new >/dev/null 2>&1 || die "the Samba config didn't pass testparm"
++mv -f /etc/samba/smb.conf.funepi-new /etc/samba/smb.conf
++chmod 0644 /etc/samba/smb.conf
++# NetBIOS (nmbd) and the AD domain controller stay off: not needed, and the open Samba CVEs on trixie are there
++for u in nmbd.service samba-ad-dc.service; do
++    systemctl disable --now "$u" >/dev/null 2>&1 || true
++    systemctl mask "$u" >/dev/null 2>&1 || true
++done
++
++echo "install: home-network firewall"
++install -m 0755 "$admin_src/funepi-firewall" /usr/local/sbin/funepi-firewall
++install -m 0644 "$admin_src/funepi-firewall.service" /etc/systemd/system/funepi-firewall.service
++if [[ -d /etc/NetworkManager/dispatcher.d ]]; then
++    install -m 0755 "$admin_src/90-funepi-firewall" /etc/NetworkManager/dispatcher.d/90-funepi-firewall
++fi
++systemctl daemon-reload
++systemctl enable funepi-firewall.service >/dev/null
++systemctl restart funepi-firewall.service || echo "install: warning: the firewall didn't load; see: journalctl -u funepi-firewall"
++
++systemctl enable smbd.service >/dev/null
++systemctl restart smbd.service
++systemctl enable cockpit.socket >/dev/null
++systemctl restart cockpit.socket
++systemctl try-restart cockpit.service || true
++
++if [[ -n $who && $who != root ]] && id "$who" >/dev/null 2>&1; then
++    if ! pdbedit -L -u "$who" >/dev/null 2>&1; then
++        if [[ -t 0 ]]; then
++            echo "install: choose a password for the Music share (sign in as $who from your computer)"
++            smbpasswd -a "$who" || echo "install: skipped; set it later in the web panel (system > music share)"
++        else
++            echo "install: set the Music share password in the web panel (system > music share)"
++        fi
++    fi
++fi
+diff --git a/build/rpi/admin/smb.conf b/build/rpi/admin/smb.conf
+new file mode 100644
+index 00000000..ad4a449b
+--- /dev/null
++++ b/build/rpi/admin/smb.conf
+@@ -0,0 +1,61 @@
++# /etc/samba/smb.conf -- written by FunePI (build/rpi/install.sh).
++# The original is kept as /etc/samba/smb.conf.funepi-bak and restored by uninstall.sh.
++#
++# One share, "Music", for the funeOS library: \\<hostname>.local\Music from Windows,
++# smb://<hostname>.local/Music from a Mac. Sign in with your Pi account name and the
++# share password set in the web panel (system > music share) or with: sudo smbpasswd -a <name>
++#
++# Hardening: SMB3 only with signing, no guest or anonymous access, no NetBIOS (nmbd stays
++# off), no printers, and only home-network addresses (the FunePI firewall also enforces this).
++
++[global]
++   server string = FunePI
++   workgroup = WORKGROUP
++   server role = standalone server
++   security = user
++   passdb backend = tdbsam
++
++   server min protocol = SMB3_00
++   server signing = mandatory
++   server smb encrypt = desired
++   ntlm auth = ntlmv2-only
++
++   map to guest = never
++   restrict anonymous = 2
++   usershare allow guests = no
++   usershare max shares = 0
++
++   disable netbios = yes
++   smb ports = 445
++   # Global IPv6 (2000::/3) is listed because home routers hand those out on the LAN too;
++   # the FunePI firewall narrows it to the networks the Pi is actually attached to.
++   hosts allow = 127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 ::1 fe80::/10 fc00::/7 2000::/3
++   hosts deny = ALL
++
++   load printers = no
++   printing = bsd
++   printcap name = /dev/null
++   disable spoolss = yes
++
++   unix password sync = no
++   pam password change = no
++   obey pam restrictions = yes
++
++   log file = /var/log/samba/log.%m
++   max log size = 1000
++   logging = file
++   log level = 1 auth_audit:2
++
++[Music]
++   comment = FunePI music library
++   path = @@LIBRARY@@
++   valid users = @funeos
++   read only = no
++   browseable = yes
++   force group = funeos
++   create mask = 0664
++   directory mask = 2775
++   follow symlinks = no
++   wide links = no
++   veto files = /._*/.DS_Store/Thumbs.db/desktop.ini/
++   delete veto files = yes
+diff --git a/build/rpi/admin/uninstall-admin.sh b/build/rpi/admin/uninstall-admin.sh
+new file mode 100644
+index 00000000..01376766
+--- /dev/null
++++ b/build/rpi/admin/uninstall-admin.sh
+@@ -0,0 +1,22 @@
++# shellcheck shell=bash
++# Remove the FunePI web panel, Music share settings and firewall. Sourced by build/rpi/uninstall.sh.
++# Cockpit, Samba and nftables stay installed (remove them with apt if you like).
++
++systemctl disable --now funepi-firewall.service >/dev/null 2>&1 || true
++/usr/local/sbin/funepi-firewall --off 2>/dev/null || true
++rm -f /etc/systemd/system/funepi-firewall.service /usr/local/sbin/funepi-firewall \
++    /etc/NetworkManager/dispatcher.d/90-funepi-firewall
++rm -rf /usr/share/cockpit/funepi /usr/libexec/funepi /etc/funepi /var/lib/funepi
++
++if [[ -f /etc/cockpit/cockpit.conf.funepi-bak ]]; then
++    mv -f /etc/cockpit/cockpit.conf.funepi-bak /etc/cockpit/cockpit.conf
++elif grep -qs 'written by FunePI' /etc/cockpit/cockpit.conf; then
++    rm -f /etc/cockpit/cockpit.conf
++fi
++if [[ -f /etc/samba/smb.conf.funepi-bak ]]; then
++    mv -f /etc/samba/smb.conf.funepi-bak /etc/samba/smb.conf
++fi
++for u in nmbd.service samba-ad-dc.service; do systemctl unmask "$u" >/dev/null 2>&1 || true; done
++systemctl try-restart smbd.service cockpit.service >/dev/null 2>&1 || true
++rm -f /etc/apt/sources.list.d/funepi-backports.sources
++systemctl daemon-reload
+diff --git a/build/rpi/files/funeos-session b/build/rpi/files/funeos-session
+index c6f8d7e1..3e843a2c 100755
+--- a/build/rpi/files/funeos-session
++++ b/build/rpi/files/funeos-session
+@@ -68,7 +68,7 @@ else
+ fi
+ 
+ # --- 3. funeOS --------------------------------------------------------------
+-export FUNEOS_LIBRARY_ROOT=${FUNEOS_LIBRARY:-/var/lib/funeos/music}
++export FUNEOS_LIBRARY_ROOT="${FUNEOS_LIBRARY:-/var/lib/funeos/music}"
+ export FUNEOS_DATA_DIR=/var/lib/funeos/data
+ export FUNEOS_FONTS=/opt/funeos/fonts
+ export FUNEOS_FALLBACK_DIR=/opt/funeos/fallback
+diff --git a/build/rpi/files/funeos.service b/build/rpi/files/funeos.service
+index 00d19d38..37c35a86 100644
+--- a/build/rpi/files/funeos.service
++++ b/build/rpi/files/funeos.service
+@@ -27,6 +27,10 @@ Environment=XDG_SESSION_TYPE=wayland WLR_LIBINPUT_NO_DEVICES=1
+ # touch first: a cursor theme of transparent pixels, so no pointer is ever drawn (install.sh writes it)
+ Environment=XCURSOR_PATH=/opt/funeos/share/icons XCURSOR_THEME=funeos-blank XCURSOR_SIZE=24
+ WorkingDirectory=/var/lib/funeos
++# Bring tty7 to the front first: cage (wlroots) waits only 10 s for its console to become
++# the active one, and on Pi OS Lite nothing else switches away from the tty1 login prompt.
++# "+" runs it outside the sandbox below (it needs root for the VT ioctl); "-" ignores failure.
++ExecStartPre=+-/usr/bin/chvt 7
+ ExecStart=/usr/bin/cage -d -- /opt/funeos/bin/funeos-session
+ Restart=always
+ RestartSec=2
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index 373a2e9a..dfcec844 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -1,23 +1,30 @@
+ #!/usr/bin/env bash
+ # Install the funeOS Pi build (staged by build-on-pi.sh) on Raspberry Pi OS Lite trixie.
+ #
+-#   sudo build/rpi/install.sh --dac boss|katana|none [--rotate 90|270] [--user NAME]
++#   sudo build/rpi/install.sh --dac boss|katana|none [--rotate 90|270] [--user NAME] [--no-admin]
+ #
+ # What it changes (undo with build/rpi/uninstall.sh):
+-#   apt packages   cage wlr-randr alsa-utils
++#   apt packages   cage wlr-randr alsa-utils kbd
+ #   user           system user "funeos" (no password, no login shell)
+ #   files          /opt/funeos, /etc/funeos/funeos.conf, /etc/pam.d/funeos-cage,
+ #                  /etc/systemd/system/funeos.service, /usr/local/sbin/funeos-touch-rotate,
+ #                  /etc/udev/rules.d/99-funeos-touch.rules
+ #   data           /var/lib/funeos/{music,data}
+ #   boot config    one marked block appended to config.txt (backup kept next to it)
++#   web panel      (skip with --no-admin) Cockpit from trixie-backports with the FunePI pages,
++#                  a Samba "Music" share, and a firewall that keeps both on the home network:
++#                  /usr/share/cockpit/funepi, /usr/libexec/funepi, /etc/funepi, /var/lib/funepi,
++#                  /etc/cockpit/cockpit.conf, /etc/samba/smb.conf (original kept as .funepi-bak),
++#                  /usr/local/sbin/funepi-firewall, funepi-firewall.service,
++#                  /etc/apt/sources.list.d/funepi-backports.sources
+ set -euo pipefail
+ export LC_ALL=C
+ 
+ here=$(cd "$(dirname "$0")" && pwd)
+ stage=$here/stage
+ files=$here/files
+-dac='' rotate=90 who=${SUDO_USER:-}
++admin_src=$here/admin
++dac='' rotate=90 who=${SUDO_USER:-} admin=1
+ 
+ die() { echo "install: $*" >&2; exit 1; }
+ usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+@@ -27,6 +34,7 @@ while (($#)); do
+         --dac) dac=${2:-}; shift 2 ;;
+         --rotate) rotate=${2:-}; shift 2 ;;
+         --user) who=${2:-}; shift 2 ;;
++        --no-admin) admin=0; shift ;;
+         -h | --help) usage ;;
+         *) die "unknown option $1 (see --help)" ;;
+     esac
+@@ -49,7 +57,7 @@ case $rotate in 90 | 270) ;; *) die "--rotate must be 90 or 270" ;; esac
+ 
+ echo "install: packages"
+ apt-get update
+-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cage wlr-randr alsa-utils
++DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cage wlr-randr alsa-utils kbd
+ 
+ echo "install: user funeos"
+ if ! id funeos >/dev/null 2>&1; then
+@@ -114,7 +122,8 @@ else
+     echo "install: keeping the existing /etc/funeos/funeos.conf"
+ fi
+ install -d -o funeos -g funeos -m 0750 /var/lib/funeos
+-install -d -o funeos -g funeos -m 2770 /var/lib/funeos/music
++# a music drive mounted here (set up in the web panel) keeps its own ownership
++mountpoint -q /var/lib/funeos/music || install -d -o funeos -g funeos -m 2770 /var/lib/funeos/music
+ install -d -o funeos -g funeos -m 0700 /var/lib/funeos/data
+ 
+ echo "install: touch rotation $rotate"
+@@ -140,7 +149,23 @@ cp -p "$cfg" "$cfg.funeos-bak-$(date +%Y%m%d%H%M%S)"
+ } > "$cfg.funeos-new"
+ mv -f "$cfg.funeos-new" "$cfg"
+ 
++# remembered so the web panel can reinstall updates with the same choices
++printf '%s\n' "# Choices made at install or in the FunePI setup; reused when funeOS updates itself." \
++    "ADMIN=$admin" "DAC=$dac" "ROTATE=$rotate" "USER=$who" > /etc/funeos/install.conf
++chmod 0644 /etc/funeos/install.conf
++
+ systemctl daemon-reload
+ systemctl enable funeos.service >/dev/null
++
++if ((admin)); then
++    # shellcheck source=admin/install-admin.sh
++    . "$admin_src/install-admin.sh"
++fi
++
+ echo "install: done ($(cat /opt/funeos/VERSION))."
+-echo "install: copy music into /var/lib/funeos/music, then reboot: sudo reboot"
++if ((admin)); then
++    echo "install: restart with  sudo reboot  then open https://$(hostname).local:9090 to finish setup"
++    echo "install: (log in as ${who:-your Pi account}; the browser warns about the certificate the first time, which is expected)"
++else
++    echo "install: copy music into /var/lib/funeos/music, then reboot: sudo reboot"
++fi
+diff --git a/build/rpi/uninstall.sh b/build/rpi/uninstall.sh
+index c82400ad..19ae1311 100755
+--- a/build/rpi/uninstall.sh
++++ b/build/rpi/uninstall.sh
+@@ -1,15 +1,22 @@
+ #!/usr/bin/env bash
+ # Remove the funeOS Pi install.  sudo build/rpi/uninstall.sh [--purge]
+-# --purge also deletes /var/lib/funeos (your music folder and funeOS data) and the funeos user.
++# --purge also deletes /var/lib/funeos (the music folder on the SD card and funeOS data) and the
++# funeos user. A USB music drive is unmounted first and never touched.
+ set -euo pipefail
++here=$(cd "$(dirname "$0")" && pwd)
+ purge=0
+ [[ ${1:-} != --purge ]] || purge=1
+ [[ $EUID -eq 0 ]] || { echo "uninstall: run with sudo" >&2; exit 1; }
+ 
+ systemctl disable --now funeos.service 2>/dev/null || true
++systemctl stop smbd.service 2>/dev/null || true
+ rm -f /etc/systemd/system/funeos.service /etc/pam.d/funeos-cage /usr/local/sbin/funeos-touch-rotate
+ rm -f /etc/udev/rules.d/99-funeos-touch.rules
+ udevadm control --reload-rules || true
++if [[ -f $here/admin/uninstall-admin.sh ]]; then
++    # shellcheck source=admin/uninstall-admin.sh
++    . "$here/admin/uninstall-admin.sh"
++fi
+ rm -rf /opt/funeos /etc/funeos
+ systemctl daemon-reload
+ 
+@@ -21,11 +28,31 @@ if [[ -f $cfg ]] && grep -qxF '# >>> funeOS (build/rpi/install.sh) >>>' "$cfg";
+     mv -f "$cfg.funeos-new" "$cfg"
+ fi
+ 
++drive_note=
++if grep -qxF '# >>> FunePI music drive (web panel setup) >>>' /etc/fstab; then
++    if ((purge)); then
++        # unmount the USB music drive before anything under /var/lib/funeos is deleted
++        if mountpoint -q /var/lib/funeos/music && ! umount /var/lib/funeos/music; then
++            echo "uninstall: couldn't unmount the music drive from /var/lib/funeos/music; stopping before --purge deletes anything" >&2
++            exit 1
++        fi
++        cp -p /etc/fstab /etc/fstab.funepi-bak
++        awk '$0 == "# >>> FunePI music drive (web panel setup) >>>" {s = 1} !s {print} $0 == "# <<< FunePI music drive <<<" {s = 0}' \
++            /etc/fstab > /etc/fstab.funepi-new
++        mv -f /etc/fstab.funepi-new /etc/fstab
++        systemctl daemon-reload
++        drive_note="; the USB music drive was unmounted and left as it was"
++    else
++        drive_note="; the USB music drive stays mounted at /var/lib/funeos/music (see /etc/fstab)"
++    fi
++fi
++
+ if ((purge)); then
++    mountpoint -q /var/lib/funeos/music && { echo "uninstall: something is still mounted on the music folder; not deleting" >&2; exit 1; }
+     rm -rf /var/lib/funeos
+-    id funeos >/dev/null 2>&1 && deluser --system funeos >/dev/null || true
+-    echo "uninstall: removed funeOS, its data and the funeos user"
++    if id funeos >/dev/null 2>&1; then deluser --system funeos >/dev/null || true; fi
++    echo "uninstall: removed funeOS, its data and the funeos user$drive_note"
+ else
+-    echo "uninstall: removed funeOS; kept /var/lib/funeos (music and data) and the funeos user"
++    echo "uninstall: removed funeOS; kept /var/lib/funeos (music and data) and the funeos user$drive_note"
+ fi
+-echo "uninstall: apt packages cage, wlr-randr and alsa-utils were left installed"
++echo "uninstall: apt packages cage, wlr-randr, alsa-utils, cockpit, samba and nftables were left installed"
+-- 
+2.43.0
+

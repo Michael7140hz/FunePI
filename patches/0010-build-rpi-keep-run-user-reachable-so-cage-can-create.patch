@@ -1,0 +1,78 @@
+From 7f0e0d12ed627dd929a81d437de1dcb7eb67ebf3 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 08:52:18 -0600
+Subject: [PATCH 10/10] build/rpi: keep /run/user reachable so cage can create
+ its Wayland socket; correct the network-sandbox notes
+
+---
+ build/rpi/README.md            | 12 ++++++++++--
+ build/rpi/files/funeos.service |  8 ++++++--
+ 2 files changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index d9432529..c875cd58 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -30,7 +30,7 @@ boot → systemd: funeos.service (user "funeos", tty7 brought to the front, logi
+   DAC supports the track's sample format and rate, samples pass through unchanged.
+   Volume uses the DAC's own hardware control (`Digital` on the Boss, `Master` on the Katana).
+ * **No network**: this build has funeOS networking compiled out (`FD_NET=0`), and the
+-  service blocks IP traffic (`IPAddressDeny=any`).
++  service can't open internet sockets at all (`RestrictAddressFamilies`).
+ * **Web panel**: a separate admin console (Cockpit with FunePI pages) on
+   `https://<hostname>.local:9090`, plus a Samba "Music" share. Both answer only devices on
+   your home network. Skip them with `--no-admin`.
+@@ -159,6 +159,11 @@ The web panel's player section and setup change these for you. By hand: edit
+   in the unit). On an older install, add that line above `ExecStart=` in
+   `/etc/systemd/system/funeos.service`, then `sudo systemctl daemon-reload && sudo systemctl
+   reset-failed funeos && sudo systemctl restart funeos`.
++* **funeOS keeps restarting and `journalctl -u funeos` says nothing useful**: cage and
++  funeOS log under their login session, not the unit. Read them with
++  `journalctl -b _UID=$(id -u funeos) | grep -E 'ERROR|cage:|funeos-session'`. On an older
++  install, `Unable to open Wayland socket: Invalid argument` means the unit still has
++  `ProtectHome=yes`, which hides `/run/user`; replace it with `InaccessiblePaths=-/home -/root`.
+ * **Can't open the web panel**: use the Pi's address from your router if `.local` names
+   don't resolve, and make sure you're on the same network (the panel refuses other
+   networks). `systemctl status cockpit.socket funepi-firewall` shows both are running.
+@@ -188,7 +193,10 @@ installed; remove them with apt if you don't need them.
+ 
+ * funeOS runs as the unprivileged `funeos` user (no password, no login shell), with
+   systemd sandboxing: `NoNewPrivileges`, no capabilities, read-only `/usr` `/etc`
+-  `/boot`, no `/home`, private `/tmp`, no IP sockets, and writes only to `/var/lib/funeos`.
++  `/boot`, no `/home` or `/root`, private `/tmp`, no internet sockets, and writes only to
++  `/var/lib/funeos` and its own session folder in `/run/user`. (The service runs inside a
++  login session, so cgroup-based limits such as `IPAddressDeny` don't follow it there; the
++  socket ban is enforced by seccomp, which does.)
+ * The process parses every audio file and image in the library, so only add files you trust.
+ * Keep the OS patched (updates section, or `sudo apt full-upgrade`): cage, wlroots, Mesa,
+   ALSA, BlueZ, Cockpit and Samba come from Debian and get its security updates. The decoders
+diff --git a/build/rpi/files/funeos.service b/build/rpi/files/funeos.service
+index 37c35a86..6c84b692 100644
+--- a/build/rpi/files/funeos.service
++++ b/build/rpi/files/funeos.service
+@@ -43,7 +43,9 @@ LimitRTPRIO=20
+ NoNewPrivileges=yes
+ CapabilityBoundingSet=
+ ProtectSystem=full
+-ProtectHome=yes
++# Not ProtectHome=: it also hides /run/user, where cage must create its Wayland socket
++# (XDG_RUNTIME_DIR=/run/user/<uid> from the login session). Hide the home folders directly.
++InaccessiblePaths=-/home -/root
+ PrivateTmp=yes
+ ReadWritePaths=/var/lib/funeos
+ ProtectKernelTunables=yes
+@@ -56,8 +58,10 @@ RestrictNamespaces=yes
+ RestrictSUIDSGID=yes
+ LockPersonality=yes
+ SystemCallArchitectures=native
+-IPAddressDeny=any
++# No internet sockets at all (seccomp, so it holds after PAM moves the processes into a
++# login-session scope). IPAddressDeny is cgroup-based and only covers the unit's own cgroup.
+ RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_BLUETOOTH
++IPAddressDeny=any
+ UMask=0077
+ 
+ [Install]
+-- 
+2.43.0
+

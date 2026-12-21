@@ -2,6 +2,38 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.2.1 (2026-12-21)
+
+### Fixed
+- funeOS crashed at every start (`status=6/ABRT`) once the console switch was fixed. The service's `ProtectHome=yes` also hides `/run/user`, so cage couldn't create its Wayland socket there. The unit now hides `/home` and `/root` directly instead. Found on a Pi 4 with Raspberry Pi's cage 0.3.1 and wlroots 0.20, which were also tested against.
+- The security notes said the service blocks IP traffic with `IPAddressDeny`. That limit doesn't follow the player into its login session; the actual block is `RestrictAddressFamilies`, which stops it opening internet sockets at all. The docs now say so.
+- The troubleshooting docs now show where the player's own log messages are (under its login session, not the service).
+
+## 0.2.0 (2026-12-21)
+
+### Added
+- Web panel at `https://<hostname>.local:9090`: Cockpit (from trixie-backports) with FunePI pages styled after the Zune HD (black, Selawik type, pivot headers, magenta and orange accents).
+  - **setup**: first-time walkthrough for the DAC, screen rotation and display, music storage and the share password. Opens by itself on the first visit; run it again from system.
+  - **music**: browse the library with album art; add songs or whole album folders by button or drag and drop; new folder, rename, delete.
+  - **player**: status and restart; rotation, display output, sound card and volume control, without editing config files.
+  - **updates**: download the latest package from GitHub or upload one, verify its SHA-256 and install it as a background job; check for and install Raspberry Pi OS updates.
+  - **system**: device, temperature, memory, storage and address; share password; music storage; links to Cockpit's logs, services, terminal and accounts; restart and shut down.
+- Optional USB drive for big libraries (ext4, exFAT, FAT32 or NTFS, used as it is). It's mounted over the music folder, so the player and share follow it with no settings to change. It can get a copy of the music already on the SD card, and adding music is refused while it's unplugged.
+- `Music` network share (Samba, SMB3 only) for dragging albums in from Windows or a Mac.
+- Home-network firewall for the web panel and the share (`funepi-firewall`), refreshed when the network changes.
+- `--no-admin` install option to leave all of the above out.
+
+### Fixed
+- funeOS showed only the text console and restarted every 10 seconds on Pi OS Lite. The display server waits 10 seconds for its console (tty7) to come to the front, and nothing switched to it. The service now switches first.
+- A library path containing spaces was split when the player started.
+- Uninstall `--purge` unmounts a USB music drive before deleting anything, and stops if it can't.
+
+### Security
+- Every web panel action goes through one helper. It keeps paths inside the library (no `..`, links or hidden names), accepts only music, art and lyrics uploads, whitelists setting values, and handles music as your own account, never as root.
+- Update packages are copied into a root-only folder before their checksum and contents are checked. Links, absolute paths and files outside `funeos-rpi/` are refused.
+- Cockpit 372 from trixie-backports avoids trixie 337's unauthenticated denial-of-service CVEs (CVE-2026-91149, CVE-2026-91150). Logins are HTTPS only, with a 15-minute idle timeout, no root login, and no logging in to other machines.
+- Samba: no guest or anonymous access, signing required, NetBIOS and the AD domain controller masked, links not followed.
+
 ## 0.1.0 (2026-12-20)
 
 First release: [funeOS](https://github.com/seilent/funeos) by seilent, ported to the Raspberry Pi 4 and 5.

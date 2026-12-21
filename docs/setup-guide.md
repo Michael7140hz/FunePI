@@ -1,6 +1,6 @@
 # funeOS on Raspberry Pi: SD card setup guide
 
-There is no single funeOS image to flash. You flash standard Raspberry Pi OS Lite, then install the funeOS package on top, which takes about 15 minutes in total.
+There is no single funeOS image to flash. You flash standard Raspberry Pi OS Lite, install the funeOS package on top, then finish in a web panel from your browser. It takes about 20 minutes in total.
 
 This guide is part of [FunePI](https://github.com/Michael7140hz/FunePI), a Raspberry Pi port of [funeOS](https://github.com/seilent/funeos) by seilent, which created the Zune HD-style player.
 
@@ -13,7 +13,8 @@ This guide is part of [FunePI](https://github.com/Michael7140hz/FunePI), a Raspb
 | Power supply | Official supply: 5 V 3 A USB-C for a Pi 4, 27 W USB-C for a Pi 5 |
 | DAC HAT | Allo Boss or Allo Katana, fitted to the GPIO header |
 | Touchscreen | 1024×600 HDMI or DSI panel; HDMI panels also need their USB cable for touch |
-| Network | Wi-Fi or Ethernet, only for setup |
+| Network | Wi-Fi or Ethernet, for setup, the web panel and adding music |
+| USB drive (optional) | Only if your library won't fit on the SD card: ext4, exFAT, FAT32 or NTFS |
 | A computer with an SD card reader | Windows, macOS or Linux |
 | `funeos-rpi-prebuilt.tar.gz` | The funeOS package, in the FunePI repo's `release` folder ([direct download](https://github.com/Michael7140hz/FunePI/raw/main/release/funeos-rpi-prebuilt.tar.gz)) |
 | Raspberry Pi Imager | Free, from [raspberrypi.com/software](https://www.raspberrypi.com/software/) |
@@ -59,7 +60,7 @@ The first boot takes 2–3 minutes while the Pi expands the file system and appl
 
 ## Step 3: Install funeOS
 
-The installer adds the kiosk software, sets up the DAC, and starts funeOS at every boot.
+The installer adds the kiosk software, sets up the DAC, starts funeOS at every boot, and adds the FunePI web panel and the Music share.
 
 1. In a **second** terminal window on your computer (not the SSH one), go to the folder holding the package and copy it over:
 
@@ -68,7 +69,7 @@ The installer adds the kiosk software, sets up the DAC, and starts funeOS at eve
     scp .\funeos-rpi-prebuilt.tar.gz pi@funeos.local:~/
     ```
 
-2. Back in the SSH window, unpack and install. Use `--dac boss` for the Allo Boss or `--dac katana` for the Katana:
+2. Back in the SSH window, unpack and install. Use `--dac boss` for the Allo Boss or `--dac katana` for the Katana (you can change it later in the web panel):
 
     ```sh
     tar xzf funeos-rpi-prebuilt.tar.gz
@@ -76,63 +77,78 @@ The installer adds the kiosk software, sets up the DAC, and starts funeOS at eve
     sudo ./install.sh --dac boss
     ```
 
-3. When it prints `install: done`, reboot:
+3. Near the end it asks for a **Music share password** for your account. This is the password your computer uses to copy music onto the Pi. Type one twice, or press Enter to skip and set it in the web panel later.
+
+4. When it prints `install: done`, reboot:
 
     ```sh
     sudo reboot
     ```
 
-After the reboot the panel shows funeOS in portrait instead of the text console. What the installer changes is listed at the top of `install.sh`; it keeps a dated backup of `/boot/firmware/config.txt` before editing it.
+After the reboot the panel shows funeOS in portrait instead of the text console. What the installer changes is listed at the top of `install.sh`; it keeps a dated backup of `/boot/firmware/config.txt` before editing it. To install without the web panel and share, add `--no-admin`.
 
-## Step 4: Add music
+## Step 4: Finish in the web panel
 
-funeOS reads music from `/var/lib/funeos/music` on the SD card and picks up new files on its own. After the reboot, your account can copy into that folder.
+1. On a computer or phone on the same network, open **https://funeos.local:9090** (use your hostname if you picked another).
+2. Your browser warns that the connection isn't private. That's expected: the Pi made its own certificate. Choose **Advanced**, then continue to the site. You'll see this warning once per browser.
+3. Log in with your Pi username and password.
+4. At the top of the page, turn on **administrative access** and enter your password again. Without it you can browse music but not change settings.
+5. Open **FunePI** in the menu. The first time, it opens **setup**:
+    - **Sound:** pick the DAC HAT that's fitted. Changing it means a restart at the end.
+    - **Screen:** pick rotate 90° or 270°. The panel switches as you pick, so choose the one that's upright. Touch is turned to match.
+    - **Music storage:** keep the **SD card** (the default, fine for most libraries). If your library won't fit, plug in a USB drive and choose it instead. Drives formatted ext4, exFAT, FAT32 or NTFS work as they are, nothing is erased, and you can copy over the music already on the card. Keep the drive plugged in: while it's unplugged, the panel won't add music, so nothing lands on the card by mistake.
+    - **Music share:** set (or change) the share password.
+    - **Finish setup**, then **restart now** if it asks.
 
-From your computer, copy a whole folder of albums (`-r` copies folders):
+You can run setup again any time from **system > music storage > run setup again**.
 
-```powershell
-scp -r "C:\Users\you\Music\Some Album" pi@funeos.local:/var/lib/funeos/music/
-```
+## Step 5: Add music
 
-For a large library, use a USB drive instead:
+funeOS plays FLAC, MP3, WAV, AIFF, M4A (AAC and ALAC), Ogg Vorbis, Opus and WavPack. It shows album art from `cover.jpg`, `folder.jpg` or `front.jpg` in the album folder and reads `.lrc` lyrics kept beside the tracks. Pick whichever way suits you:
 
-1. Plug the drive into the Pi and find it with `lsblk`.
-2. Mount it at boot by adding a line to `/etc/fstab`, for example for an exFAT drive: `UUID=<from sudo blkid>  /media/music  exfat  ro,nofail,uid=funeos,gid=funeos  0 0`
-3. Run `sudo mkdir -p /media/music && sudo mount -a`.
-4. In `/etc/funeos/funeos.conf`, set `FUNEOS_LIBRARY=/media/music` and `FUNEOS_MOUNT=/media/music`, then `sudo systemctl restart funeos`.
+- **Music share (best for big libraries).** In Windows File Explorer, type `\\funeos.local\Music` in the address bar and press Enter. Sign in with your Pi username and the share password, and tick **Remember my credentials**. Then drag album folders in. On a Mac, use **Go > Connect to Server** with `smb://funeos.local/Music`. To keep it handy, right-click **Music** and choose **Map network drive**.
+- **Web panel.** In **FunePI > music**, use **add folder** or **add music**, or drag folders straight onto the page. Uploads skip files that are already there.
+- **Over SSH.** `scp -r "C:\Users\you\Music\Some Album" pi@funeos.local:/var/lib/funeos/music/`
 
-## Step 5: First-run checks
+funeOS picks up new music on its own.
 
-These checks need the real panel and DAC. Settings live in `/etc/funeos/funeos.conf`; edit it with `sudo nano /etc/funeos/funeos.conf` and apply changes with `sudo systemctl restart funeos`.
+## Step 6: First-run checks
 
-- [ ] **Screen upright.** If funeOS shows upside down, change `FUNEOS_ROTATE=90` to `FUNEOS_ROTATE=270`, run `sudo funeos-touch-rotate 270`, then restart funeOS.
-- [ ] **Touch lines up.** Tap a tile and check the right one opens. If touch is rotated or mirrored, run `sudo funeos-touch-rotate 270` (or `90`) and restart funeOS. If touch now looks rotated twice, run `sudo funeos-touch-rotate 0`.
-- [ ] **Sound from the DAC.** Play a track. If it is silent, run `aplay -l` and confirm `BossDAC` (Boss) or the Katana is listed, then check `journalctl -u funeos -b | grep audio` for the card funeOS picked. To force a card, set `FUNEOS_CARD=` to the name in brackets from `cat /proc/asound/cards`.
-- [ ] **Volume works.** funeOS changes the DAC's own volume control. Check it moves with `alsamixer -c BossDAC` (Boss) while you change volume on screen.
+These need the real panel and DAC. Everything here is in the web panel's **player** section (or setup); no config files to edit.
+
+- [ ] **Screen upright.** If funeOS is upside down, switch between rotate 90° and 270° in **player > settings**, then **save and restart**.
+- [ ] **Touch lines up.** Tap a tile and check the right one opens. If touch is rotated or mirrored, over SSH run `sudo funeos-touch-rotate 270` (or `90`) and restart the player. If touch now looks rotated twice, run `sudo funeos-touch-rotate 0`.
+- [ ] **Sound from the DAC.** Play a track. If it's silent, check **player > sound card** lists your DAC (BossDAC for the Boss). If it doesn't, check the DAC choice in setup and that the Pi was restarted after it.
+- [ ] **Volume works.** funeOS changes the DAC's own volume control. If the on-screen volume does nothing, set **volume control** to `Digital` (Boss) or `Master` (Katana) and save.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
+| Text console instead of funeOS, and `journalctl -u funeos -b` shows `status=1/FAILURE` every ~10 seconds | The display server waits only 10 seconds for its console to come to the front. Current packages handle this. On an older install, run: `sudo sed -i '/^ExecStart=/i ExecStartPre=+-/usr/bin/chvt 7' /etc/systemd/system/funeos.service` then `sudo systemctl daemon-reload && sudo systemctl reset-failed funeos && sudo systemctl restart funeos` |
+| funeOS keeps restarting with `status=6/ABRT`, and cage's log says `Unable to open Wayland socket: Invalid argument` | Fixed in current packages. On an older install: `printf '%s\n' '[Service]' 'ProtectHome=no' 'InaccessiblePaths=-/home -/root' \| sudo tee /etc/systemd/system/funeos.service.d/runtime-dir.conf` then `sudo systemctl daemon-reload && sudo systemctl reset-failed funeos && sudo systemctl restart funeos` |
+| Screen shimmers or shifts a pixel or two sideways (console too) | That's the HDMI timing, not funeOS. Force the panel's native mode: add ` video=HDMI-A-1:1024x600@60` to the end of the single line in `/boot/firmware/cmdline.txt` and reboot; if it still shimmers, try `@50` |
 | Panel stays black or shows a wrong size (HDMI) | Run `sudo nano /boot/firmware/cmdline.txt` and add ` video=HDMI-A-1:1024x600@60` to the end of its single line, then reboot |
-| Text console instead of funeOS | Run `journalctl -u funeos -b` over SSH and look at the last lines |
-| `funeos.local` not found | Use the Pi's IP address from your router instead |
+| Web panel doesn't open | Use the Pi's IP address from your router (`https://192.168.x.x:9090`) if `funeos.local` isn't found. The panel only answers devices on your home network, so check you're on the same Wi-Fi |
+| Can't sign in to the Music share | Set the share password in **system > music share** (it's separate from your login password), then sign in as your Pi username |
+| A USB music drive isn't seen | Plug it straight into the Pi (or a powered hub), then press **look again** in setup's music storage step |
 | Need to leave the kiosk | Over SSH, `sudo systemctl stop funeos`; start it again with `sudo systemctl start funeos`. Ctrl+Alt+F1 is turned off on purpose |
 
-FunePI is still under development, so your mileage may vary with your panel and DAC. If something goes wrong, the output of `journalctl -u funeos -b` is the best place to start looking.
+FunePI is still under development, so your mileage may vary with your panel and DAC. If something goes wrong, start with `journalctl -u funeos -b` for the service, and `journalctl -b _UID=$(id -u funeos) | grep -E 'ERROR|cage:|funeos-session'` for messages from the player itself (they're logged under its login session, not the service). **system > logs** in the web panel shows both.
 
 ## Updating
 
-- **Pi OS:** run `sudo apt update && sudo apt full-upgrade -y` every few weeks; the display server, ALSA and Bluetooth get Debian's security fixes this way.
-- **funeOS:** copy a newer `funeos-rpi-prebuilt.tar.gz` over, unpack it, and run `sudo ./install.sh --dac boss` again. It keeps your `/etc/funeos/funeos.conf` and your music.
+- **Pi OS:** in **FunePI > updates > raspberry pi os**, press **check**, then **install updates**. Do this every few weeks: the display server, ALSA, Bluetooth, Cockpit and Samba get Debian's security fixes this way. If a banner asks, restart.
+- **funeOS:** in **FunePI > updates > funeos**, press **download** to fetch the latest package from GitHub, check the checksum matches, then **verify and install**. Or choose a package you downloaded and paste the checksum from its `.sha256` file. It keeps your settings, setup choices and music.
+- By hand, over SSH: `sudo apt update && sudo apt full-upgrade -y` for the OS, or unpack a newer package and run `sudo ./install.sh --dac boss` again.
 
 ## Uninstalling
 
 From the `funeos-rpi` folder:
 
 ```sh
-sudo ./uninstall.sh            # removes funeOS, keeps /var/lib/funeos and your music
-sudo ./uninstall.sh --purge    # also deletes the music folder and the funeos account
+sudo ./uninstall.sh            # removes funeOS and the web panel, keeps /var/lib/funeos and your music
+sudo ./uninstall.sh --purge    # also deletes the music folder on the SD card and the funeos account
 ```
 
-Both remove the funeOS block from `config.txt` and keep a backup of it. Reflashing the SD card in Imager also returns it to a clean state.
+Both remove the funeOS block from `config.txt` and keep a backup of it, and put back your original Samba and Cockpit settings. A USB music drive is unmounted first and never touched. Reflashing the SD card in Imager also returns it to a clean state.
