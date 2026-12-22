@@ -1,7 +1,7 @@
 From 5a3468eb0bf6015305f874ae07ee25783253876d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 20 Dec 2026 12:28:22 -0600
-Subject: [PATCH 05/29] build/rpi: build on the Pi, install as a cage kiosk
+Subject: [PATCH 05/30] build/rpi: build on the Pi, install as a cage kiosk
  with an Allo DAC HAT
 
 build-on-pi.sh   native gcc-14 toolchain + lib64-shaped sysroot, audio-libs.conf, BOARD=rpi dev build, stage

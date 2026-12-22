@@ -2,6 +2,14 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.7.0 (2026-12-22)
+
+### Added
+- **Media keys**: a USB keyboard's media keys, a USB volume knob or a media remote now control the player from any page, alongside the touch screen: play/pause, next, previous, and volume up/down (with the volume overlay). Mute and stop pause the music (funeOS has no separate mute). A key press counts as activity for the screen timeout and wakes a black screen. Other keys are ignored. With `FUNEOS_LOG_INFO=1` the log shows each key's code, which helps when setting up a programmable knob.
+
+### Security
+- No new packages. Only the media key codes listed above are acted on; the keyboard layout the compositor offers is not read, and switching to a text console with Ctrl+Alt+F-keys stays off.
+
 ## 0.6.4 (2026-12-21)
 
 ### Changed

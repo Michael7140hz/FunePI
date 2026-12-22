@@ -1,0 +1,179 @@
+From 725a6be72ddf94a2a2af846ec723a51201555acf Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 15:10:40 -0600
+Subject: [PATCH 30/30] rpi: media keys from USB keyboards, volume knobs and
+ remotes
+
+The hosted presenter could read a Wayland keyboard but nothing turned it on or
+took its keys. On FunePI it is on, and the main loop maps the media keys to
+the player from any page, as a headset's buttons do (Src::Remote events):
+play/pause (and mute, which the player has as pause), play, pause/stop, next,
+previous, and volume steps with the volume overlay. A key counts as activity
+for the screen timeout and wakes a black screen. Other keys are ignored.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/README.md        | 11 ++++++---
+ player/app/main.cpp        | 46 ++++++++++++++++++++++++++++++++++++++
+ player/gfx/hostpresent.cpp |  3 +++
+ player/ui/app.cpp          | 22 ++++++++++++++++++
+ player/ui/app.h            |  3 +++
+ 5 files changed, 82 insertions(+), 3 deletions(-)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index eb60922b..8a6f41c2 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -23,9 +23,14 @@ boot → systemd: funeos.service (user "funeos", tty7 brought to the front, logi
+ * **Display**: funeOS renders a 600×1024 window. `wlr-randr --transform 90|270` turns
+   the 1024×600 panel to match. Touch is rotated by a udev libinput calibration matrix
+   (`funeos-touch-rotate`).
+-* **Touch only**: funeOS takes touch (and an optional keyboard) and ignores mice. The
+-  installer gives cage a cursor theme of transparent pixels, so no pointer is ever drawn,
+-  even if a mouse is plugged in.
++* **Touch first**: funeOS takes touch and ignores mice. The installer gives cage a cursor
++  theme of transparent pixels, so no pointer is ever drawn, even if a mouse is plugged in.
++* **Media keys**: next to the touch screen, a USB keyboard's media keys, a USB volume knob
++  or a media remote work from any page: play/pause, next, previous, volume up and down.
++  Mute and stop pause the music (funeOS has no separate mute), and play or pause-only
++  keys do just that. A key press counts as activity for the screen timeout and wakes a
++  black screen. Other keys are ignored. With `FUNEOS_LOG_INFO=1`, the log shows each key's
++  code (`funeos: key 164`), which helps when setting up a programmable knob.
+ * **Audio**: funeOS's hosted build plays through a sound server, the way upstream's PC
+   build uses PipeWire: it opens the ALSA device `funeos` and only accepts a plugin
+   device there. So `funeos` is PipeWire (`pipewire-alsa`), running in the `funeos`
+diff --git a/player/app/main.cpp b/player/app/main.cpp
+index fc988ebf..be8ee9bf 100644
+--- a/player/app/main.cpp
++++ b/player/app/main.cpp
+@@ -107,6 +107,9 @@
+ #include <fcntl.h>
+ #include <mutex>
+ #include <sys/eventfd.h>
++#ifdef FD_BOARD_RPI
++#include <linux/input-event-codes.h>
++#endif
+ 
+ #include "../bt/spawn.h"
+ #include "../sys/a105update.h"
+@@ -15671,6 +15674,15 @@ int main(int argc, char** argv)
+     bool armed = false, first = true, running = true, want_frame = false;
+ #ifdef FD_BOARD_PB
+     std::vector<WlTouch> wl_touch;
++#ifdef FD_BOARD_RPI
++    // FunePI: media keys from USB keyboards, volume knobs and remotes (the compositor
++    // passes them on as key codes); collected here, acted on in the loop.
++    static std::vector<uint32_t> wl_keys; // static: outlives the presenter's handler
++    p.wl().set_key_handler([](uint32_t code, bool pressed) {
++        if (pressed && wl_keys.size() < 64)
++            wl_keys.push_back(code);
++    });
++#endif
+     auto nms_now = [] { return now_ns() / 1000000; };
+     CtlServer ctl;
+     std::string ctl_err;
+@@ -16735,6 +16747,40 @@ int main(int argc, char** argv)
+ #else
+             if (wl_cut)
+                 app.touch_lost(nms);
++#endif
++#ifdef FD_BOARD_RPI
++            for (uint32_t code : wl_keys) {
++                log_info("funeos: key %u\n", (unsigned)code);
++                switch (code) {
++                case KEY_PLAYPAUSE:
++                case KEY_MUTE: // a knob's press is often mute; the player's "mute" is pause
++                    app.host_media(Ev::Play, 0, nms);
++                    break;
++                case KEY_PLAYCD:
++                case KEY_PLAY:
++                    app.host_media(Ev::MediaPlay, 0, nms);
++                    break;
++                case KEY_PAUSECD:
++                case KEY_STOPCD:
++                    app.host_media(Ev::MediaPause, 0, nms);
++                    break;
++                case KEY_NEXTSONG:
++                    app.host_media(Ev::Next, 0, nms);
++                    break;
++                case KEY_PREVIOUSSONG:
++                    app.host_media(Ev::Prev, 0, nms);
++                    break;
++                case KEY_VOLUMEUP:
++                    app.host_media(Ev::VolUp, 1, nms);
++                    break;
++                case KEY_VOLUMEDOWN:
++                    app.host_media(Ev::VolDown, -1, nms);
++                    break;
++                default:
++                    break;
++                }
++            }
++            wl_keys.clear();
+ #endif
+             if (p.background() != app.background()) {
+                 flow.edge(p.background(), nms);
+diff --git a/player/gfx/hostpresent.cpp b/player/gfx/hostpresent.cpp
+index c8f94dce..5b983777 100644
+--- a/player/gfx/hostpresent.cpp
++++ b/player/gfx/hostpresent.cpp
+@@ -19,6 +19,9 @@ bool HostPresenter::open(const std::string& spec, bool screen)
+     wl_.set_app_id(kAppId);
+     wl_.set_title("funeOS");
+     wl_.set_output(board::kOutputW, board::kOutputH);
++#ifdef FD_BOARD_RPI
++    wl_.set_keyboard(true); // FunePI: media keys from USB keyboards, knobs and remotes
++#endif
+     return wl_.open(spec, true);
+ }
+ 
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index 9ed616e4..dc2e253d 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -16138,6 +16138,28 @@ void App::media_key(const Event& e, int64_t now)
+     }
+ }
+ 
++void App::host_media(Ev k, int vol, int64_t now)
++{
++    // Works from any page, as a headset's buttons do. It is activity like a touch, and
++    // wakes a timed-out screen while still doing what the key says.
++    last_input_ = now;
++    if (off_)
++        wake(now);
++    if (vol) {
++        if (player_ || web_track()) {
++            step_volume(vol, now);
++            vol_.anchor(vol_pct());
++        }
++        open_volume(now);
++        return;
++    }
++    if (k == Ev::MediaPlay || k == Ev::MediaPause) {
++        media_key({k, now}, now);
++        return;
++    }
++    event({k, now, 0, 0, Src::Remote}, now);
++}
++
+ bool App::enter_usb_dac(int64_t now)
+ {
+     if (usb_dac_on() || leaving(PageId::UsbDac))
+diff --git a/player/ui/app.h b/player/ui/app.h
+index e67afae7..86615e33 100644
+--- a/player/ui/app.h
++++ b/player/ui/app.h
+@@ -612,6 +612,9 @@ public:
+     bool route_in(JackState s) const;
+     bool dac_held() const;
+     void media_key(const Event& e, int64_t now);
++    // A media key from a keyboard, knob or remote on the host (FunePI): k is Play (toggle),
++    // Next, Prev, MediaPlay or MediaPause; vol is +1 or -1 for a volume step instead.
++    void host_media(Ev k, int vol, int64_t now);
+     PairPage& pair_page() { return pair_page_; }
+     WifiPage& wifi_page() { return wifi_page_; }
+     void set_wifi(WifiSend* s);
+-- 
+2.43.0
+

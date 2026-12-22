@@ -1,7 +1,7 @@
 From 97efb2fa53ab02021018a307dce69219f5e7774d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 12:48:01 -0600
-Subject: [PATCH 21/29] rpi: keep playing through the DAC when the headset
+Subject: [PATCH 21/30] rpi: keep playing through the DAC when the headset
  drops
 
 After the 2 s reattach hold, route_back() pauses the player, as a handheld does when
