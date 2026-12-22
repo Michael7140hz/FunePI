@@ -1,0 +1,92 @@
+From 1d0c99ceac74c516d23184e2ea77e6e0af5f4548 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 18:28:03 -0600
+Subject: [PATCH 27/27] rpi: stop the slideshow on a real touch, not on its own
+ window appearing
+
+cage's seat_set_focus calls process_cursor_motion, which notifies idle
+activity, so when the slideshow window mapped, swayidle's resume fired and
+closed it at once (a flash every timeout). The session's swayidle now only
+starts the slideshow; funepi-slides starts a second swayidle (timeout 1,
+resume = stop) that goes idle once the window has settled, so the next touch
+is what stops it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/files/funeos-session |  2 +-
+ build/rpi/files/funepi-slides  | 19 ++++++++++++++++++-
+ 2 files changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/build/rpi/files/funeos-session b/build/rpi/files/funeos-session
+index e5bd88cb..79fe7c75 100755
+--- a/build/rpi/files/funeos-session
++++ b/build/rpi/files/funeos-session
+@@ -77,7 +77,7 @@ saver_sync() {
+     case ${2:-} in '' | *[!0-9]*) return 0 ;; esac
+     if [ "${1:-}" = slides ] && [ "$2" -gt 0 ]; then
+         swayidle timeout "$2" '/opt/funeos/bin/funepi-slides start' \
+-            resume '/opt/funeos/bin/funepi-slides stop' >/dev/null &
++            >/dev/null &   # no resume: see funepi-slides
+         saver_pid=$!
+         log "screen off: slideshow after $2 s without a touch"
+     fi
+diff --git a/build/rpi/files/funepi-slides b/build/rpi/files/funepi-slides
+index b9ffc496..62540a4c 100755
+--- a/build/rpi/files/funepi-slides
++++ b/build/rpi/files/funepi-slides
+@@ -1,7 +1,11 @@
+ #!/bin/sh
+ # funepi-slides start|stop: the screen-off slideshow (FunePI).
+ # swayidle (started by funeos-session when settings > display > screen off shows is
+-# "slideshow") runs "start" when the screen times out and "stop" on the next touch.
++# "slideshow") runs "start" when the screen times out. cage counts the slideshow window
++# taking focus as activity, so that swayidle cannot be the one to stop it (it would
++# "resume" the moment the window appears). "start" runs a second swayidle instead: it
++# goes idle a second after the window has settled, and its resume (the next real touch)
++# runs "stop".
+ # Pictures: JPEG and PNG files in <library>/Pictures, checked by their first bytes, shown
+ # full screen in a random order by swayimg (the tap that wakes it lands on swayimg, not funeOS).
+ set -u
+@@ -10,6 +14,7 @@ log() { echo "funepi-slides: $*" >&2; }
+ run=${XDG_RUNTIME_DIR:-}
+ if [ -z "$run" ] || [ ! -d "$run" ]; then log "no XDG_RUNTIME_DIR"; exit 1; fi
+ pidf=$run/funepi-slides.pid
++wpidf=$run/funepi-slides-watch.pid
+ list=$run/funepi-slides.list
+ dir=${FUNEOS_LIBRARY:-/var/lib/funeos/music}/Pictures
+ secs=${FUNEOS_SLIDE_SECONDS:-30}
+@@ -17,6 +22,14 @@ case $secs in '' | *[!0-9]*) secs=30 ;; esac
+ [ "$secs" -ge 5 ] 2>/dev/null || secs=5
+ [ "$secs" -le 3600 ] || secs=3600
+ 
++kill_watch() {
++    if [ -f "$wpidf" ]; then
++        w=$(cat "$wpidf" 2>/dev/null)
++        rm -f "$wpidf"
++        case $w in '' | *[!0-9]*) ;; *) [ "$w" -eq "$$" ] || kill "$w" 2>/dev/null ;; esac
++    fi
++    return 0
++}
+ running() { [ -f "$pidf" ] && kill -0 "$(cat "$pidf" 2>/dev/null)" 2>/dev/null; }
+ 
+ case ${1:-} in
+@@ -47,12 +60,16 @@ start)
+         -c "viewer.slideshow_time=$secs" -c viewer.window=#000000ff -c viewer.transparency=#000000ff \
+         -c info.show=no -c list.loop=yes -c list.all=no -c list.recursive=no -- "$@" > /dev/null &
+     echo $! > "$pidf"
++    kill_watch
++    swayidle timeout 1 true resume "$0 stop" > /dev/null &
++    echo $! > "$wpidf"
+     ;;
+ stop)
+     if running; then
+         kill "$(cat "$pidf")" 2>/dev/null
+     fi
+     rm -f "$pidf"
++    kill_watch
+     ;;
+ *)
+     echo "usage: funepi-slides start|stop" >&2
+-- 
+2.43.0
+

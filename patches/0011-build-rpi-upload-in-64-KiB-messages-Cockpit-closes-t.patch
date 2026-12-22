@@ -1,7 +1,7 @@
 From 19f42df7ddf67ac48eb5995dc55f2f07155a61ac Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 09:21:48 -0600
-Subject: [PATCH 11/26] build/rpi: upload in 64 KiB messages (Cockpit closes
+Subject: [PATCH 11/27] build/rpi: upload in 64 KiB messages (Cockpit closes
  the session on messages of 128 KiB or more)
 
 ---

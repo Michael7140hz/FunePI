@@ -2,6 +2,11 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.6.2 (2026-12-21)
+
+### Fixed
+- The slideshow flashed and closed straight away. The screen (cage) counts the slideshow window taking focus as activity, and that "activity" ran the stop. The slideshow now has its own watcher that waits until the window has settled, so only a real touch stops it.
+
 ## 0.6.1 (2026-12-21)
 
 ### Fixed
