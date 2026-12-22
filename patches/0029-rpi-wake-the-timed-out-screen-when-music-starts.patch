@@ -1,0 +1,32 @@
+From b579212b475c003c84f49933fa088c4316110faa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 20:25:49 -0600
+Subject: [PATCH 29/29] rpi: wake the timed-out screen when music starts
+
+FunePI is a desktop player: with music playing the screen should show the
+player (and then its now-playing saver), so music that starts while the
+screen is black (a headset's play button, say) wakes it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ player/ui/app.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index 7de92788..9ed616e4 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -28462,6 +28462,10 @@ void App::tick_at(int64_t now)
+     if (status_shown() || style_on())
+         status_refresh(now);
+     host_busy_note(now);
++    if (off_ && host_busy()) { // FunePI: music started (a headset button, say) while black
++        wake(now);
++        log_info("funeos: screen woken because music is playing\n");
++    }
+     int64_t off_ms = (int64_t)off_after_s() * 1000;
+     if (!off_ && !po_ && off_ms > 0 && !host_busy() && now - screen_off_from() >= off_ms && !screen_hold(now))
+         screen_off(now);
+-- 
+2.43.0
+

@@ -2,6 +2,19 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.6.4 (2026-12-21)
+
+### Changed
+- If music starts while the screen is black (from a Bluetooth headset's play button, for example), the screen now wakes by itself to show the player, followed by the now-playing screensaver after its usual delay.
+
+## 0.6.3 (2026-12-21)
+
+### Changed
+- **Slideshow removed.** The screen-off slideshow caused more problems than it solved (among them, music paused when it appeared), so it is gone: the **screen off shows** setting, the web panel's **pictures** button, and the `swayimg` and `swayidle` packages from new installs. Updating removes the old slideshow script and the `FUNEOS_SLIDE_SECONDS` setting. Pictures you uploaded stay in the Music share's `Pictures` folder. To remove the two packages from a Pi that already has them: `sudo apt remove swayimg swayidle`.
+
+### Fixed
+- The screen timeout went black while music was playing, hiding the now-playing screensaver. It now only counts while the player is left alone: nothing playing and no touches. It starts counting from the last touch or from when the music stopped, whichever came later.
+
 ## 0.6.2 (2026-12-21)
 
 ### Fixed

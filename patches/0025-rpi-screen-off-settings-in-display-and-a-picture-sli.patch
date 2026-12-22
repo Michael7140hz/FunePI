@@ -1,7 +1,7 @@
 From d273af849ce6cef77666e65ed5bb37640305ca68 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 17:18:06 -0600
-Subject: [PATCH 25/27] rpi: screen-off settings in display, and a picture
+Subject: [PATCH 25/29] rpi: screen-off settings in display, and a picture
  slideshow
 
 settings > display gets screen off after and screen off shows (black or slideshow) on
