@@ -1,7 +1,7 @@
 From 821a1ae5bc7945eb5d6b688134430900fc36f0ce Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 14:18:52 -0600
-Subject: [PATCH 23/25] rpi: set the screen up again when the panel is
+Subject: [PATCH 23/26] rpi: set the screen up again when the panel is
  unplugged and plugged back in
 
 A replugged panel comes back as a new output at its defaults (not rotated, its own

@@ -1,0 +1,134 @@
+From 4828352ce34ed3a7cf17e7fcc757884fc7765450 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 18:22:12 -0600
+Subject: [PATCH 26/26] rpi: slideshow through swayimg; keep the no-pictures
+ image; log slideshow errors
+
+imv's GL renderer never mapped a window under cage on the Pi (no toplevel ever
+appeared); swayimg, which draws with wl_shm, does. The installer copied black.png
+before rebuilding /opt/funeos/share for the cursor theme, which removed it; it is
+copied after now. swayidle and the viewer keep their stderr (the journal).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/README.md            | 12 ++++++------
+ build/rpi/files/funeos-session |  2 +-
+ build/rpi/files/funepi-slides  | 11 +++++++++--
+ build/rpi/install.sh           |  8 ++++----
+ 4 files changed, 20 insertions(+), 13 deletions(-)
+
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index 113207ed..c67d0ed5 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -49,7 +49,7 @@ boot → systemd: funeos.service (user "funeos", tty7 brought to the front, logi
+     switch); while music plays its moving now-playing screensaver comes first.
+   * **slideshow**: the pictures in the music library's **Pictures** folder (JPEG or PNG,
+     in a random order, `FUNEOS_SLIDE_SECONDS` each, 30 by default), shown full screen by
+-    `imv` on top of funeOS; `swayidle` starts it after the timeout and closes it on the
++    `swayimg` on top of funeOS; `swayidle` starts it after the timeout and closes it on the
+     next touch. Add pictures with the web panel (**music > pictures**) or the Music
+     share. With no pictures it shows black.
+ 
+@@ -290,11 +290,11 @@ installed; remove them with apt if you don't need them.
+ 
+ ### Slideshow
+ 
+-* `imv` (4.5.0 in trixie, no CVEs listed) and `swayidle` (1.8.0, none listed) come from
+-  Debian. imv decodes JPEG with libjpeg-turbo and PNG with libpng (both Debian-maintained);
+-  the script only hands it files whose first bytes are JPEG or PNG. Trixie's imv also
+-  links FreeImage, which has unfixed CVEs and is only tried for a file those two reject.
+-  The pictures are your own uploads, and imv runs as the player's account inside its
++* `swayimg` (3.8 in trixie, no CVEs listed) and `swayidle` (1.8.0, none listed) come from
++  Debian. swayimg draws in software (`imv`, tried first, never got a window on screen
++  with the Pi's GPU) and decodes JPEG with libjpeg-turbo and PNG with libpng, both
++  Debian-maintained; the script only hands it files whose first bytes are JPEG or PNG.
++  The pictures are your own uploads, and swayimg runs as the player's account inside its
+   sandbox (no network).
+ 
+ ### Web panel and Music share
+diff --git a/build/rpi/files/funeos-session b/build/rpi/files/funeos-session
+index 6291de89..e5bd88cb 100755
+--- a/build/rpi/files/funeos-session
++++ b/build/rpi/files/funeos-session
+@@ -77,7 +77,7 @@ saver_sync() {
+     case ${2:-} in '' | *[!0-9]*) return 0 ;; esac
+     if [ "${1:-}" = slides ] && [ "$2" -gt 0 ]; then
+         swayidle timeout "$2" '/opt/funeos/bin/funepi-slides start' \
+-            resume '/opt/funeos/bin/funepi-slides stop' >/dev/null 2>&1 &
++            resume '/opt/funeos/bin/funepi-slides stop' >/dev/null &
+         saver_pid=$!
+         log "screen off: slideshow after $2 s without a touch"
+     fi
+diff --git a/build/rpi/files/funepi-slides b/build/rpi/files/funepi-slides
+index 5c645adb..b9ffc496 100755
+--- a/build/rpi/files/funepi-slides
++++ b/build/rpi/files/funepi-slides
+@@ -3,7 +3,7 @@
+ # swayidle (started by funeos-session when settings > display > screen off shows is
+ # "slideshow") runs "start" when the screen times out and "stop" on the next touch.
+ # Pictures: JPEG and PNG files in <library>/Pictures, checked by their first bytes, shown
+-# full screen in a random order by imv (the tap that wakes it lands on imv, not funeOS).
++# full screen in a random order by swayimg (the tap that wakes it lands on swayimg, not funeOS).
+ set -u
+ log() { echo "funepi-slides: $*" >&2; }
+ 
+@@ -38,7 +38,14 @@ start)
+     else
+         log "showing $n pictures from $dir, $secs s each"
+     fi
+-    imv-wayland -f -s crop -b 000000 -t "$secs" - < "$list" > /dev/null 2>&1 &
++    set --
++    while IFS= read -r f; do
++        set -- "$@" "$f"
++    done < "$list"
++    # swayimg draws in software (wl_shm); imv's GL renderer never maps a window on the Pi
++    swayimg -f -l -o random -s fill -a funepi-slides \
++        -c "viewer.slideshow_time=$secs" -c viewer.window=#000000ff -c viewer.transparency=#000000ff \
++        -c info.show=no -c list.loop=yes -c list.all=no -c list.recursive=no -- "$@" > /dev/null &
+     echo $! > "$pidf"
+     ;;
+ stop)
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index a9f65aeb..b53828c3 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -6,7 +6,7 @@
+ # What it changes (undo with build/rpi/uninstall.sh):
+ #   apt packages   cage wlr-randr alsa-utils kbd pipewire pipewire-alsa wireplumber dbus-user-session
+ #                  dbus-daemon python3 (Bluetooth: private bus and the request helper)
+-#                  imv swayidle (the screen-off slideshow)
++#                  swayimg swayidle (the screen-off slideshow)
+ #                  (no pipewire-pulse: its PulseAudio layer has open CVEs and funeOS doesn't need it)
+ #   user           system user "funeos" (no password, no login shell)
+ #   files          /opt/funeos, /etc/funeos/funeos.conf, /etc/pam.d/funeos-cage,
+@@ -63,7 +63,7 @@ case $rotate in 90 | 270) ;; *) die "--rotate must be 90 or 270" ;; esac
+ echo "install: packages"
+ apt-get update
+ DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cage wlr-randr alsa-utils kbd \
+-    pipewire pipewire-alsa wireplumber dbus-user-session dbus-daemon python3 imv swayidle
++    pipewire pipewire-alsa wireplumber dbus-user-session dbus-daemon python3 swayimg swayidle
+ 
+ echo "install: user funeos"
+ if ! id funeos >/dev/null 2>&1; then
+@@ -86,8 +86,6 @@ systemctl stop funeos.service 2>/dev/null || true
+ install -d -m 0755 /opt/funeos /opt/funeos/bin
+ install -m 0755 "$stage/bin/funeos" "$stage/bin/funeos-ctl" /opt/funeos/bin/
+ install -m 0755 "$files/funeos-session" "$files/funepi-slides" /opt/funeos/bin/
+-install -d -m 0755 /opt/funeos/share
+-install -m 0644 "$files/black.png" /opt/funeos/share/black.png
+ for d in fonts fallback licenses; do
+     rm -rf "/opt/funeos/$d"
+     [[ -d $stage/$d ]] && cp -r "$stage/$d" "/opt/funeos/$d"
+@@ -118,6 +116,8 @@ for n in left_ptr arrow pointer hand1 hand2 text xterm grab grabbing move crossh
+ done
+ ln -sfn funeos-blank /opt/funeos/share/icons/default   # also when cage asks for the default theme
+ printf '[Icon Theme]\nName=funeos-blank\nComment=No visible pointer: funeOS is touch-only\n' > "$cur/index.theme"
++# the slideshow's picture when there are none (after the rm -rf of share above)
++install -m 0644 "$files/black.png" /opt/funeos/share/black.png
+ chown -R root:root /opt/funeos
+ find /opt/funeos -type d -exec chmod 0755 {} +
+ find /opt/funeos -type f ! -path '/opt/funeos/bin/*' -exec chmod 0644 {} +
+-- 
+2.43.0
+

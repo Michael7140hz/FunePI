@@ -2,6 +2,13 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.6.1 (2026-12-21)
+
+### Fixed
+- The slideshow never appeared: its viewer (`imv`) started but, drawing with the GPU, never got a window on the Pi's screen. It now uses `swayimg`, which draws in software and does. This also drops imv's FreeImage library from the picture path.
+- With no pictures the slideshow had no black image to show: the installer removed it right after copying it.
+- The slideshow's errors now go to the journal instead of being discarded.
+
 ## 0.6.0 (2026-12-21)
 
 ### Added
@@ -10,7 +17,7 @@ All notable changes to FunePI. FunePI is still under development, so your mileag
 - **Pictures in the web panel**: the music page has a **pictures** button that opens that folder for uploads; the Music share reaches it too, as `Pictures`.
 
 ### Security
-- New Debian packages `imv` and `swayidle` (no CVEs listed for trixie's versions). Pictures are checked by their first bytes and decoded by libjpeg-turbo or libpng; imv also links FreeImage (unfixed CVEs), which is only tried for a file those two reject, and runs inside the player's sandbox.
+- New Debian packages `imv` and `swayidle` (no CVEs listed for trixie's versions). Pictures are checked by their first bytes and decoded by libjpeg-turbo or libpng; imv also links FreeImage (unfixed CVEs), which is only tried for a file those two reject, and runs inside the player's sandbox. (0.6.1 replaces imv with swayimg.)
 
 ## 0.5.0 (2026-12-21)
 

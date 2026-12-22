@@ -1,7 +1,7 @@
 From 4ecf14ab586a8c0ee60fd4cb37b51d7174df226f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 11:07:39 -0600
-Subject: [PATCH 16/25] rpi: funeOS's own Bluetooth stack (pairing, headphones
+Subject: [PATCH 16/26] rpi: funeOS's own Bluetooth stack (pairing, headphones
  and speakers)
 
 The hosted (pb) Bluetooth mode is read-mostly by design: it never powers the adapter
