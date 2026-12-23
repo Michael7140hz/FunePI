@@ -2,6 +2,22 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.7.2 (2026-12-23)
+
+### Fixed
+- **Bluetooth receiver**: pairing a phone now works. Before accepting a phone, funeOS writes a "pairing in progress" record; on the Pi that write went to a folder that does not exist there (`/data`, as root on funeOS's handhelds), so every phone pairing was refused and the phone forgotten ("pairing record not written"). The record now lives in `/var/lib/funeos/con`, owned by the player.
+
+### Security
+- No new packages and no new inputs or network paths. The records folder is the player's own (mode 0700). The phone-app companion paths now also sit there instead of `/tmp` and `/etc`; the companion stays off on the Pi.
+
+## 0.7.1 (2026-12-23)
+
+### Changed
+- **Bluetooth receiver**: pairing moved into the receiver tab as a "pair" row at the top. Tap it so your phone can find the player; it counts down while pairing is open. The separate pairing tab is gone. A phone streaming to the Pi in receiver mode plays through the DAC. Each start still returns to transmitter mode.
+
+### Security
+- No new packages and no new inputs or network paths; the pair row opens the same pairing window as the old pairing tab.
+
 ## 0.7.0 (2026-12-22)
 
 ### Added
