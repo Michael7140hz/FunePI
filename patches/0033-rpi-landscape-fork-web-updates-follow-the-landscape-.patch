@@ -1,0 +1,105 @@
+From bd5036f03cedd35c44e18f373c4ce3635975b27f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 21:21:05 -0600
+Subject: [PATCH 33/38] rpi landscape fork: web updates follow the landscape
+ branch
+
+The web panel's 'get the latest release' fetched main's portrait package,
+which would have replaced the fork. Its default URL is now the landscape
+branch's package; an install swaps the stock main URL for it (a URL set by
+hand is left alone). LANDSCAPE.md says how to point it back.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/LANDSCAPE.md                    | 8 +++++++-
+ build/rpi/README.md                       | 4 ++--
+ build/rpi/admin/cockpit/funepi/index.html | 2 +-
+ build/rpi/admin/funepi-helper             | 2 +-
+ build/rpi/admin/install-admin.sh          | 5 ++++-
+ 5 files changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/build/rpi/LANDSCAPE.md b/build/rpi/LANDSCAPE.md
+index 7072ad1d..9920267e 100644
+--- a/build/rpi/LANDSCAPE.md
++++ b/build/rpi/LANDSCAPE.md
+@@ -24,7 +24,8 @@ then home and the music lists, then settings, Bluetooth and the rest.
+ ## Install
+ 
+ Same as the main build: copy `funeos-rpi-landscape-prebuilt.tar.gz` to the Pi and run the
+-installer, or upload it in the web panel's update page. An install over the portrait
++installer, or upload it in the web panel's update page ("choose file"). After that, the
++update page's "get the latest release" fetches the landscape branch's package. An install over the portrait
+ build moves the rotation from 90/270 to 0. If the picture is upside down, pick
+ "landscape, 180°" in the web panel.
+ 
+@@ -36,3 +37,8 @@ Install the main `funeos-rpi-prebuilt.tar.gz` again, then set the portrait rotat
+     sudo systemctl restart funeos
+ 
+ (use 270 if that was your rotation before). Settings, music and pairings are kept.
++
++This build also points the web panel's "get the latest release" at the landscape branch.
++To point it back at the main build:
++
++    sudo sed -i 's#raw/landscape/release/funeos-rpi-landscape-prebuilt#raw/main/release/funeos-rpi-prebuilt#' /etc/funepi/update.conf
+diff --git a/build/rpi/README.md b/build/rpi/README.md
+index 8a6f41c2..2a1b6476 100644
+--- a/build/rpi/README.md
++++ b/build/rpi/README.md
+@@ -70,10 +70,10 @@ boot → systemd: funeos.service (user "funeos", tty7 brought to the front, logi
+ 
+ ## 2a. Prebuilt package (skip the build)
+ 
+-If you have `funeos-rpi-prebuilt.tar.gz`, copy it to the Pi and:
++If you have `funeos-rpi-landscape-prebuilt.tar.gz` (this landscape fork; see LANDSCAPE.md), copy it to the Pi and:
+ 
+ ```sh
+-tar xzf funeos-rpi-prebuilt.tar.gz
++tar xzf funeos-rpi-landscape-prebuilt.tar.gz
+ cd funeos-rpi
+ sudo ./install.sh --dac boss      # or: --dac katana
+ sudo reboot
+diff --git a/build/rpi/admin/cockpit/funepi/index.html b/build/rpi/admin/cockpit/funepi/index.html
+index f79133a6..99dbc75f 100644
+--- a/build/rpi/admin/cockpit/funepi/index.html
++++ b/build/rpi/admin/cockpit/funepi/index.html
+@@ -229,7 +229,7 @@
+                 <div class="card-row">
+                     <div>
+                         <div class="card-title">or install a package you downloaded</div>
+-                        <div class="note">funeos-rpi-prebuilt.tar.gz, plus the checksum from its .sha256 file</div>
++                        <div class="note">funeos-rpi-landscape-prebuilt.tar.gz, plus the checksum from its .sha256 file</div>
+                     </div>
+                     <button class="btn ghost" id="btn-pick-package" data-admin>choose file</button>
+                     <input type="file" id="pick-package" accept=".gz,.tgz" hidden>
+diff --git a/build/rpi/admin/funepi-helper b/build/rpi/admin/funepi-helper
+index 7d165dde..03d7428d 100755
+--- a/build/rpi/admin/funepi-helper
++++ b/build/rpi/admin/funepi-helper
+@@ -52,7 +52,7 @@ UPDATE_CONF = "/etc/funepi/update.conf"
+ UPLOADS = "/var/lib/funepi/uploads"
+ STAGING = "/var/lib/funepi/staging"
+ DEFAULT_LIBRARY = "/var/lib/funeos/music"
+-DEFAULT_UPDATE_URL = "https://github.com/Michael7140hz/FunePI/raw/main/release/funeos-rpi-prebuilt.tar.gz"
++DEFAULT_UPDATE_URL = "https://github.com/Michael7140hz/FunePI/raw/landscape/release/funeos-rpi-landscape-prebuilt.tar.gz"  # landscape fork
+ MAX_PACKAGE = 300 * 1024 * 1024
+ MAX_COVER = 3 * 1024 * 1024
+ 
+diff --git a/build/rpi/admin/install-admin.sh b/build/rpi/admin/install-admin.sh
+index ffa92d5b..c65b35e3 100644
+--- a/build/rpi/admin/install-admin.sh
++++ b/build/rpi/admin/install-admin.sh
+@@ -36,7 +36,10 @@ for f in /opt/funeos/fonts/selawk*.ttf; do
+ done
+ [[ -f /etc/funepi/update.conf ]] ||
+     printf '%s\n' "# Where the web panel downloads funeOS updates from (an https .tar.gz with a .sha256 beside it)." \
+-        "URL=https://github.com/Michael7140hz/FunePI/raw/main/release/funeos-rpi-prebuilt.tar.gz" > /etc/funepi/update.conf
++        "URL=https://github.com/Michael7140hz/FunePI/raw/landscape/release/funeos-rpi-landscape-prebuilt.tar.gz" > /etc/funepi/update.conf
++# landscape fork: the web panel's "get the latest release" follows the landscape branch, not main
++# (a URL set by hand is left alone)
++sed -i 's#^URL=https://github.com/Michael7140hz/FunePI/raw/main/release/funeos-rpi-prebuilt.tar.gz[[:space:]]*$#URL=https://github.com/Michael7140hz/FunePI/raw/landscape/release/funeos-rpi-landscape-prebuilt.tar.gz#' /etc/funepi/update.conf
+ chmod 0644 /etc/funepi/update.conf
+ install -d -o root -g funeos -m 0750 /var/lib/funepi
+ install -d -o root -g funeos -m 2770 /var/lib/funepi/uploads
+-- 
+2.43.0
+

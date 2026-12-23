@@ -4,15 +4,15 @@
 > main portrait build is on `main`. See [LANDSCAPE.md](LANDSCAPE.md) for what this build
 > has, how to install it (`release/funeos-rpi-landscape-prebuilt.tar.gz`) and how to go back.
 
-An unofficial port of [funeOS](https://github.com/seilent/funeos), the Zune HD-style music player firmware, to a Raspberry Pi 4 or 5 built as a desktop player: a 1024×600 touchscreen turned to portrait and an Allo Boss or Katana DAC HAT.
+An unofficial port of [funeOS](https://github.com/seilent/funeos), the Zune HD-style music player firmware, to a Raspberry Pi 4 or 5 built as a desktop player: a 1024×600 touchscreen in landscape (this branch) and an Allo Boss or Katana DAC HAT.
 
 This project is not made or supported by the funeOS developer. It is a set of patches against funeOS plus a Pi installer.
 
 > **Status: still under development.** It builds and runs in testing, but it has not been tried on every panel and DAC combination yet, so your mileage may vary. See [CHANGELOG.md](CHANGELOG.md) for what has changed.
 
-![funeOS rendered at 600×1024](docs/screens.png)
+![funeOS rendered at 1024×600 in landscape](docs/screens.png)
 
-*Screens rendered from the Pi build at 600×1024: home, albums, artist, album, now playing, settings. Album art is test fixtures.*
+*Screens rendered from the landscape build at 1024×600: home, albums, artist, album, now playing, queue. Stage 2: now playing, the controls overlay, queue, artist and album pages are reworked for the wide screen; home and the music lists come next. Album art is test fixtures.*
 
 ## Web panel
 
@@ -40,12 +40,12 @@ Follow the **[SD card setup guide](docs/setup-guide.md)**. In short: flash Raspb
 | --- | --- |
 | Board | Raspberry Pi 4 or 5, 2 GB RAM or more |
 | OS | Raspberry Pi OS Lite 64-bit, Debian 13 "trixie" |
-| Screen | 1024×600 HDMI or DSI touch panel, mounted portrait |
+| Screen | 1024×600 HDMI or DSI touch panel, mounted landscape |
 | DAC | Allo Boss (PCM5122) or Allo Katana (ES9038Q2M) |
 
 ## How it works
 
-At boot, systemd starts `cage` (a minimal Wayland compositor for one app) as a locked `funeos` user. A launcher turns the panel to portrait with `wlr-randr`, finds the DAC, and starts funeOS. Audio goes through PipeWire to the DAC, the same way funeOS's own PC build plays; PipeWire switches the DAC to each track's own sample rate instead of resampling. It is touch-first: funeOS only takes touch input, and the installer hides the compositor's mouse pointer so nothing but the player is ever on screen. funeOS is built without networking, and the service is sandboxed with no IP access.
+At boot, systemd starts `cage` (a minimal Wayland compositor for one app) as a locked `funeos` user. A launcher sets the panel to landscape (0° or 180°) with `wlr-randr`, finds the DAC, and starts funeOS. Audio goes through PipeWire to the DAC, the same way funeOS's own PC build plays; PipeWire switches the DAC to each track's own sample rate instead of resampling. It is touch-first: funeOS only takes touch input, and the installer hides the compositor's mouse pointer so nothing but the player is ever on screen. funeOS is built without networking, and the service is sandboxed with no IP access.
 
 Bluetooth headphones and speakers work the way they do on funeOS's own players: pair them from funeOS's Bluetooth page and music plays through them while they're connected (back to the DAC when they disconnect or Bluetooth is off), with AAC, aptX, aptX HD and LDAC. FunePI runs funeOS's own Bluetooth stack (BlueZ 5.87 plus the 5.88 security fixes, and bluez-alsa 5.0.0) as root services on a private bus. The player stays unprivileged and asks a small checked helper to start the stack or switch its role.
 
@@ -58,7 +58,7 @@ The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console
 | `CHANGELOG.md` | What changed in each release |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
 | `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
-| `patches/` | 32 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
+| `patches/` | 38 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 
 ## Build from source

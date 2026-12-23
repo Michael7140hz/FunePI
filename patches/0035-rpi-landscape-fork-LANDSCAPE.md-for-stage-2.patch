@@ -1,0 +1,50 @@
+From 8bcea8bdff1d66c73efea7a9aaea9d966709d0de Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Tue, 22 Dec 2026 22:18:59 -0600
+Subject: [PATCH 35/38] rpi landscape fork: LANDSCAPE.md for stage 2
+
+---
+ build/rpi/LANDSCAPE.md | 20 +++++++++++++-------
+ 1 file changed, 13 insertions(+), 7 deletions(-)
+
+diff --git a/build/rpi/LANDSCAPE.md b/build/rpi/LANDSCAPE.md
+index 9920267e..e453c45c 100644
+--- a/build/rpi/LANDSCAPE.md
++++ b/build/rpi/LANDSCAPE.md
+@@ -6,20 +6,26 @@ so it can be tried on hardware and thrown away if it goes wrong. It is built fro
+ 
+ ## What this stage has
+ 
+-Stage 1 of the landscape work:
++Stage 2 of the landscape work:
+ 
+ - The panel runs in landscape at 1024×600. Rotation is **0** or **180** (web panel:
+   player > settings > screen, or `FUNEOS_ROTATE` in `/etc/funeos/funeos.conf`).
+   Touch follows the rotation at each start.
+-- funeOS's own landscape layout (from its landscape handheld build), sized for the panel:
+-  home, music, artist and album pages, now playing, the volume overlay, queue, settings,
+-  menus and the screensaver.
++- **Now playing** fills the screen: large art on the left with the progress bar under it;
++  artist, album, song, the next songs and the shuffle/repeat/heart rings on the right.
++  Tapping the art opens the controls overlay as in portrait.
++- **Controls overlay** (option A): the volume number and the song on the left half;
++  +, previous, pause, next and − on the right half.
++- **Queue** in two columns: tap a song to play it, hold it for the same menu as before.
++- **Artist and album pages** in two columns: name, art and the play/add/shuffle rings on
++  the left; albums or tracks on the right.
++- Wider album grid (8 across). Home, music lists, settings, menus and the screensaver
++  are funeOS's own landscape layout, sized for the panel.
+ - Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
+   media keys, web panel, music share).
+ 
+-The redesigned landscape screens (the mockups) come in later stages, a few screens
+-per build: now playing with the split controls overlay and the two-column queue first,
+-then home and the music lists, then settings, Bluetooth and the rest.
++Still to come: home and the music lists per the mockups (big title word above as back,
++play ring by "music"), then settings, Bluetooth and the rest.
+ 
+ ## Install
+ 
+-- 
+2.43.0
+

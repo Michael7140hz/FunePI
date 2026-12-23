@@ -1,7 +1,7 @@
 From df68c85f4316f7ed131e21431ef9a7bc44101c9b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 21:03:54 -0600
-Subject: [PATCH 31/32] rpi landscape fork, stage 1: the Pi board in funeOS's
+Subject: [PATCH 31/38] rpi landscape fork, stage 1: the Pi board in funeOS's
  landscape form
 
 FunePI landscape branch (kept off the main build for hardware testing):

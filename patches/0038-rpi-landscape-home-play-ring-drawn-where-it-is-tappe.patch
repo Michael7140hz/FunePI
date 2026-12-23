@@ -1,0 +1,154 @@
+From 7398716a7ee79b255b5e08faa64196fb3dfa55a5 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 10:21:34 -0600
+Subject: [PATCH 38/38] rpi landscape: home play ring drawn where it is tapped,
+ quickplay at its landscape width, menu centred
+
+---
+ build/rpi/LANDSCAPE.md    | 7 ++++---
+ player/tools/palcheck.txt | 2 +-
+ player/ui/app.cpp         | 8 ++++----
+ player/ui/quickplay.cpp   | 8 ++++----
+ player/ui/tokens-rpi.h    | 4 ++--
+ player/ui/tokens-rpi.txt  | 4 ++--
+ 6 files changed, 17 insertions(+), 16 deletions(-)
+
+diff --git a/build/rpi/LANDSCAPE.md b/build/rpi/LANDSCAPE.md
+index 3643af15..8d2d16d7 100644
+--- a/build/rpi/LANDSCAPE.md
++++ b/build/rpi/LANDSCAPE.md
+@@ -23,13 +23,14 @@ Stage 2 of the landscape work:
+   on other screens the controls overlay opens with the new song.
+ - **Artist and album pages** in two columns: name, art and the play/add/shuffle rings on
+   the left; albums or tracks on the right.
+-- Wider album grid (8 across). Home, music lists, settings, menus and the screensaver
++- **Home**: the quickplay pins on the left at full width; the menu centred on the right,
++  with the play-all button next to "music" (drawn where it responds to touch).
++- Wider album grid (8 across). The music lists, settings, menus and the screensaver
+   are funeOS's own landscape layout, sized for the panel.
+ - Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
+   media keys, web panel, music share).
+ 
+-Still to come: home and the music lists per the mockups (big title word above as back,
+-play ring by "music"), then settings, Bluetooth and the rest.
++Still to come: the music lists per the mockups, then settings, Bluetooth and the rest.
+ 
+ ## Install
+ 
+diff --git a/player/tools/palcheck.txt b/player/tools/palcheck.txt
+index 3800956c..cfc8fd2a 100644
+--- a/player/tools/palcheck.txt
++++ b/player/tools/palcheck.txt
+@@ -182,7 +182,7 @@ ui/pulldown.cpp|f.draw(c, as, info_.artist.c_str(), to64(tok::edge), tb - px(tok
+ ui/pulldown.cpp|f.draw(c, ls, "exit", ex, eb, kWhite, alpha256(tok::overlayDim));|1
+ ui/pulldown.cpp|c.fill_aa(Rect64::of(v, Zoom{}), tok::color_tile, 256);|1
+ ui/quickplay.cpp|px64((pos64)section_top(kPlayingSection)) + view, kWhite, ha);|1
+-ui/quickplay.cpp|fonts_.draw(c, hs, kHeaders[s], to64(tok::qpTextX), px64((pos64)section_top(s)) + view, kWhite, ha);|1
++ui/quickplay.cpp|fonts_.draw(c, hs, kHeaders[s], to64(kHome.qp_text_x), px64((pos64)section_top(s)) + view, kWhite, ha);|1
+ ui/quickplay.cpp|px64((pos64)section_top(0) + hint_base() + (fx)i * hint_step()) + view, kWhite,|1
+ ui/recoverypage.cpp|fonts_.draw(c, role::hubHeader.style(), title_.c_str(), to64(tok::hubEdge), px(tok::headerXHeightBottom), kWhite,|1
+ ui/recoverypage.cpp|fonts_.draw(c, ts, ls[i].c_str(), to64(tok::hubEdge), px(tok::queueCountBaseline) + (int)i * pitch, kWhite,|1
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index c3d1ab22..91b67049 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -844,7 +844,7 @@ FwImage upt_image(const UptInfo& u)
+ Rect home_ring_rect(int view, bool halo = true)
+ {
+     Scope scope(Fit::Std, "home");
+-    int d = px(tok::homeRingSize), cx = px(tok::homeRingX), cy = px(tok::homeRingY) + view;
++    int d = px(tok::homeRingSize), cx = px(kHome.ring_x), cy = px(kHome.ring_y) + view;
+     int r = d / 2 + 1 + (halo ? px(tok::homeRingHalo) + px(tok::homeRingHaloSpread) : 0);
+     return Rect{cx - r, cy - r, cx + r, cy + r};
+ }
+@@ -4167,7 +4167,7 @@ HudLayout hud_adj_layout()
+ 
+ namespace {
+ 
+-Rect qp_class_rect() { return Rect{0, 0, px(tok::qpW), kPortraitH}; }
++Rect qp_class_rect() { return Rect{0, 0, px(kHome.qp_w), kPortraitH}; }
+ 
+ }
+ 
+@@ -4213,7 +4213,7 @@ std::string App::gpu_misfit(Fonts& fonts)
+     }
+     Rect nav = NavBar::band();
+     bad = bad.empty() ? held("nav band", nav.x1 - nav.x0 + 2, nav.y1 - nav.y0 + 2, GpuKind::Painted, 2, false) : bad;
+-    bad = bad.empty() ? held("quickplay page", px(tok::qpW) + 2, kPortraitH + 2, GpuKind::Band, 1, false) : bad;
++    bad = bad.empty() ? held("quickplay page", px(kHome.qp_w) + 2, kPortraitH + 2, GpuKind::Band, 1, false) : bad;
+     {
+         Scope qp(Fit::Kept, "qp");
+         int side = px(Quickplay::playing_art()) + 2 * tile_glow_reach() + 2;
+@@ -31731,7 +31731,7 @@ void App::draw_home_ring_part(Canvas& c, uint16_t id, int a, int ox, int oy)
+ {
+     Scope scope(Fit::Std, "home");
+     int size = px(tok::homeRingSize), stroke = px(tok::homeRingStroke);
+-    int cx = px(tok::homeRingX) - ox, cy = px(tok::homeRingY) + home_view_px() - oy;
++    int cx = px(kHome.ring_x) - ox, cy = px(kHome.ring_y) + home_view_px() - oy;
+     if (id == kLayerHomeHalo) {
+         draw_ring_halo(c, glyphs_, size, stroke, cx, cy, a, px(tok::homeRingHalo), px(tok::homeRingHaloSpread));
+     } else if (id == kLayerHomeDisc) {
+diff --git a/player/ui/quickplay.cpp b/player/ui/quickplay.cpp
+index 5e9055b0..0122dec4 100644
+--- a/player/ui/quickplay.cpp
++++ b/player/ui/quickplay.cpp
+@@ -427,7 +427,7 @@ void Quickplay::cut_rows(std::vector<Rect>& out) const
+ }
+ 
+ [[gnu::section(".saverstart.qp_panel")]]
+-Rect Quickplay::panel() const { return {0, 0, std_px(tok::qpW), kPortraitH}; }
++Rect Quickplay::panel() const { return {0, 0, std_px(kHome.qp_w), kPortraitH}; }
+ 
+ int Quickplay::border_reach() const
+ {
+@@ -577,14 +577,14 @@ void Quickplay::draw_heads(Canvas& c, int view)
+     TextStyle hs = role::quickplayHeader.style();
+     int ha = alpha256(role::quickplayHeader.alpha);
+     if (playing_)
+-        fonts_.draw(c, hs, paused_ ? kPaused : kPlaying, to64(tok::qpTextX),
++        fonts_.draw(c, hs, paused_ ? kPaused : kPlaying, to64(kHome.qp_text_x),
+                     px64((pos64)section_top(kPlayingSection)) + view, kWhite, ha);
+     for (int s = 0; s < 3; s++)
+-        fonts_.draw(c, hs, kHeaders[s], to64(tok::qpTextX), px64((pos64)section_top(s)) + view, kWhite, ha);
++        fonts_.draw(c, hs, kHeaders[s], to64(kHome.qp_text_x), px64((pos64)section_top(s)) + view, kWhite, ha);
+     if (counts_[0] == 0 && !waiting_) {
+         TextStyle ts = role::qpHint.style();
+         for (size_t i = 0; i < hint_.size(); i++)
+-            fonts_.draw(c, ts, hint_[i].c_str(), to64(tok::qpTextX),
++            fonts_.draw(c, ts, hint_[i].c_str(), to64(kHome.qp_text_x),
+                         px64((pos64)section_top(0) + hint_base() + (fx)i * hint_step()) + view, kWhite,
+                         alpha256(role::qpHint.alpha));
+     }
+diff --git a/player/ui/tokens-rpi.h b/player/ui/tokens-rpi.h
+index 9916cbbb..f461537b 100644
+--- a/player/ui/tokens-rpi.h
++++ b/player/ui/tokens-rpi.h
+@@ -2143,8 +2143,8 @@ inline constexpr Token kTokens[] = {
+     {"backdrop.coverGrid", "0.25", "ratio", 16384},
+     {"npTimePairGap", "2", "u", 131072},
+     {"homeMenuXLand", "340", "u", 22282240},
+-    {"homePitchLand", "48", "u", 3145728},
+-    {"homeFirstBaselineLand", "48", "u", 3145728},
++    {"homePitchLand", "52", "u", 3407872},
++    {"homeFirstBaselineLand", "92", "u", 6029312},
+     {"qpEdgeLand", "60", "u", 3932160},
+     {"qpTileLand", "77", "u", 5046272},
+     {"qpWLand", "300", "u", 19660800},
+diff --git a/player/ui/tokens-rpi.txt b/player/ui/tokens-rpi.txt
+index cdab0bd0..23ca89a2 100644
+--- a/player/ui/tokens-rpi.txt
++++ b/player/ui/tokens-rpi.txt
+@@ -2130,8 +2130,8 @@ backdrop.coverSigma 6 u
+ backdrop.coverGrid 0.25 ratio
+ npTimePairGap 2 u
+ homeMenuXLand 340 u
+-homePitchLand 48 u
+-homeFirstBaselineLand 48 u
++homePitchLand 52 u
++homeFirstBaselineLand 92 u
+ qpEdgeLand 60 u
+ qpTileLand 77 u
+ qpWLand 300 u
+-- 
+2.43.0
+

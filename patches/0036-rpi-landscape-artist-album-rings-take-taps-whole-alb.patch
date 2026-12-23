@@ -1,0 +1,359 @@
+From 510a346086a5295cbaef7871fe70eb4714875233 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 08:55:49 -0600
+Subject: [PATCH 36/38] rpi landscape: artist/album rings take taps, whole
+ album title goes back, paged two-column queue, next/previous keys slide or
+ show the overlay, larger glyph caches
+
+---
+ build/rpi/LANDSCAPE.md      |  6 +++-
+ player/board/rpi.h          |  4 ++-
+ player/board/values-rpi.txt |  2 +-
+ player/ui/app.cpp           | 20 +++++++++++--
+ player/ui/detail.cpp        | 56 ++++++++++++++++++++++++++++---------
+ player/ui/detail.h          | 53 ++++++++++++++++++++++++++++++-----
+ player/ui/nowplaying.cpp    | 14 ++++++++++
+ player/ui/nowplaying.h      |  2 ++
+ 8 files changed, 131 insertions(+), 26 deletions(-)
+
+diff --git a/build/rpi/LANDSCAPE.md b/build/rpi/LANDSCAPE.md
+index e453c45c..3643af15 100644
+--- a/build/rpi/LANDSCAPE.md
++++ b/build/rpi/LANDSCAPE.md
+@@ -16,7 +16,11 @@ Stage 2 of the landscape work:
+   Tapping the art opens the controls overlay as in portrait.
+ - **Controls overlay** (option A): the volume number and the song on the left half;
+   +, previous, pause, next and − on the right half.
+-- **Queue** in two columns: tap a song to play it, hold it for the same menu as before.
++- **Queue** in two columns, a screenful at a time: each page reads down the left column and
++  carries on down the right, and scrolling settles on the next page. Tap a song to play it,
++  hold it for the same menu as before.
++- **Knob/keyboard next and previous**: on now playing the art slides over as after a swipe;
++  on other screens the controls overlay opens with the new song.
+ - **Artist and album pages** in two columns: name, art and the play/add/shuffle rings on
+   the left; albums or tracks on the right.
+ - Wider album grid (8 across). Home, music lists, settings, menus and the screensaver
+diff --git a/player/board/rpi.h b/player/board/rpi.h
+index 7f7f8204..e30b757e 100644
+--- a/player/board/rpi.h
++++ b/player/board/rpi.h
+@@ -222,7 +222,9 @@ constexpr const char* kUsbRole = "";
+ constexpr const char* kUsbComposite = "";
+ constexpr bool kUsbMaxPowerByMode = false;
+ constexpr bool kSdManaged = false;
+-constexpr MemBudget kMem{GateMode::Total, 268288, 96256, true, 134217728, 9437184, 2359296, 32, 4194304, 1048576, 262144,
++// Landscape: two columns of rows put about twice the text on screen, so the glyph caches are 24 MB and
++// 6 MB (were 9 and 2.25), and the gate total counts them and the larger tile cache.
++constexpr MemBudget kMem{GateMode::Total, 333568, 96256, true, 134217728, 25165824, 6291456, 32, 4194304, 1048576, 262144,
+                          0, 3937428, 791700, 3008636};
+ constexpr MemPlay kMemPlay{0, 0};
+ constexpr ArtPin kArtPin{};
+diff --git a/player/board/values-rpi.txt b/player/board/values-rpi.txt
+index 1df3bf63..b2580c78 100644
+--- a/player/board/values-rpi.txt
++++ b/player/board/values-rpi.txt
+@@ -231,7 +231,7 @@ trait kSdManaged 0
+ trait kUsbRole ""
+ trait kUsbComposite ""
+ trait kUsbMaxPowerByMode 0
+-trait kMem {gate=Total,gate_total_kb=268288,gate_net_kb=96256,ledger=1,tiles=134217728,glyphs=9437184,glyphs_scaled=2359296,search=32,search_bytes=4194304,read_ahead=1048576,read_chunk=262144,prefetch=0,art_source=3937428,bt_art_source=791700,ram_kb=3008636,copies=0}
++trait kMem {gate=Total,gate_total_kb=333568,gate_net_kb=96256,ledger=1,tiles=134217728,glyphs=25165824,glyphs_scaled=6291456,search=32,search_bytes=4194304,read_ahead=1048576,read_chunk=262144,prefetch=0,art_source=3937428,bt_art_source=791700,ram_kb=3008636,copies=0}
+ trait kMemPlay {plateau_kb=0,excursion_kb=0}
+ trait kArtAhead 0
+ trait kAheadFloorKb 9728
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index 7cec5906..13d82d8c 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -16157,6 +16157,22 @@ void App::host_media(Ev k, int vol, int64_t now)
+         media_key({k, now}, now);
+         return;
+     }
++    // Next and previous show what they did: on now playing the art slides over as after a swipe; elsewhere
++    // the controls overlay opens with the new song, as the volume keys open it.
++    if ((k == Ev::Next || k == Ev::Prev) && player_ && !web_track() && !dac_held() && over_ == Over::None &&
++        screen_on() && !saver_shown()) {
++        if (phase_ == Phase::Np) {
++            if (card_queue_ok())
++                np_.key_slide(k == Ev::Next ? 1 : -1, now, kHoldCapMs);
++            np_skip({k, now}, now);
++            return;
++        }
++        if (phase_ == Phase::Page || phase_ == Phase::Home) {
++            event({k, now, 0, 0, Src::Remote}, now);
++            open_volume(now);
++            return;
++        }
++    }
+     event({k, now, 0, 0, Src::Remote}, now);
+ }
+ 
+@@ -26657,9 +26673,7 @@ void App::remote_held(RemoteHeld& h) const
+         h.keys.insert(link_served_.begin(), link_served_.end());
+     if (!in_stack(PageId::Queue))
+         return;
+-    const ListView& q = queue_.pane();
+-    for (int s = queue_.first_slot(); q.first_visible() >= 0 && s <= queue_.last_slot() && s < (int)player_->slots(); s++)
+-        h.keys.insert(player_->remote_key_at((uint32_t)s));
++    queue_.visible_slots([&](int s) { h.keys.insert(player_->remote_key_at((uint32_t)s)); });
+ }
+ 
+ void App::link_queue_served(uint32_t from, uint32_t to)
+diff --git a/player/ui/detail.cpp b/player/ui/detail.cpp
+index 6985286e..994f3f91 100644
+--- a/player/ui/detail.cpp
++++ b/player/ui/detail.cpp
+@@ -1282,10 +1282,11 @@ DetailPage::Act ArtistPage::event(const Event& e, int64_t now)
+         touch_down_ = true;
+         touch_x_ = e.x;
+         touch_y_ = e.y;
+-        touch_list_ = e.y >= kept_u(kArtist.rows_top);
+         was_on_ = rings_.on;
+         was_ring_ = rings_.ring;
+         rings_.touch = artist_ring_hit(rings_, e.x, e.y);
++        // On a landscape canvas the rings sit level with the rows, in the left column.
++        touch_list_ = rings_.touch < 0 && e.y >= kept_u(kArtist.rows_top) && e.x >= kept_u(kArtist.list_x);
+         if (rings_.touch >= 0) {
+             rings_.on = true;
+             rings_.ring = rings_.touch;
+@@ -1601,7 +1602,17 @@ void AlbumPage::draw_art(Canvas& c)
+     c.set_clip(keep);
+ }
+ 
+-bool AlbumPage::header_hit(fx x, fx y) const { return album_header_hit(fonts_, x, y, word(), kAlbum.header_right); }
++// The big "album" word goes back from anywhere on the word, like the other pages' titles. On a landscape
++// canvas the album's own lines start inside the header band to the right of the art, so there the word
++// takes the taps above those lines and the lines keep theirs.
++bool AlbumPage::header_hit(fx x, fx y) const
++{
++    if (kAlbum.docks)
++        return album_header_hit(fonts_, x, y, word(), kAlbum.header_right);
++    if (!album_header_hit(fonts_, x, y, word(), canvas_w()))
++        return false;
++    return (pos64)x < text_x() || px(y) < lines_top();
++}
+ 
+ bool AlbumPage::art_hit(fx x, fx y) const
+ {
+@@ -1745,7 +1756,7 @@ int AlbumPage::ring_hit(fx x, fx y) const
+     if (!kAlbum.docks) {
+         fx half = (tok::detailBlockRing + tok::detailRingGap) / 2;
+         pos64 cy = ring_top_u() + kept_u(tok::detailBlockRing / 2);
+-        if (!has_rings() || x >= kAlbum.rows_x || (pos64)y < cy - kept_u(half) || (pos64)y >= cy + kept_u(half))
++        if (!has_rings() || x >= kept_u(kAlbum.rows_x) || (pos64)y < cy - kept_u(half) || (pos64)y >= cy + kept_u(half))
+             return -1;
+         return rings_.hit(to_std(x));
+     }
+@@ -2147,8 +2158,8 @@ DetailPage::Act AlbumPage::event(const Event& e, int64_t now)
+         touch_down_ = true;
+         touch_x_ = e.x;
+         touch_y_ = e.y;
+-        touch_list_ = (pos64)e.y >= rows_top();
+         rings_.touch = ring_hit(e.x, e.y);
++        touch_list_ = rings_.touch < 0 && (pos64)e.y >= rows_top() && (kAlbum.docks || e.x >= kept_u(kAlbum.rows_x));
+         head_touch_ = !touch_list_ && rings_.touch < 0 && head_hit(e.x, e.y);
+         art_touch_ = head_touch_ && art_hit(e.x, e.y);
+         head_sheet_ = false;
+@@ -2231,7 +2242,8 @@ bool QueueRows::find(uint64_t k, int& row, int& col) const
+     int s = player ? player->slot_of_key((uint32_t)k) : -1;
+     if (s < 0)
+         return false;
+-    row = s / queue_cols();
++    int side;
++    row = row_of(s, side);
+     col = 0;
+     return true;
+ }
+@@ -2241,19 +2253,35 @@ int QueuePage::focus_slot() const
+     int r = list_.focus_row();
+     if (r < 0)
+         return r;
+-    int s = r * queue_cols() + (queue_cols() > 1 ? col_ : 0);
+-    return std::min(s, rows_.slots() - 1);
++    int s = rows_.slot_at(r, queue_cols() > 1 ? col_ : 0);
++    return s < rows_.slots() ? s : -1;
+ }
+ 
+ void QueuePage::set_focus_slot(int slot, int64_t now, bool animate)
+ {
+-    col_ = slot % queue_cols();
+-    list_.set_focus(slot / queue_cols(), 0, now, animate);
++    int row = rows_.row_of(slot, col_);
++    list_.set_focus(row, 0, now, animate);
++}
++
++bool QueuePage::step(int64_t now)
++{
++    bool moved = list_.step(now);
++    // Two columns: once a drag or fling has finished, settle on the nearest page.
++    if (queue_cols() > 1 && !touch_down_ && !list_.moving() && rows_.per > 0) {
++        pos64 page = (pos64)rows_.per * list_.pitch(), at = list_.offset();
++        pos64 to = std::clamp<pos64>((at + page / 2) / page * page, 0, list_.scroll().limit());
++        if (to != at) {
++            list_.scroll().animate(now, to, 260, Curve::ExpOut6);
++            dirty_ = moved = true;
++        }
++    }
++    return moved;
+ }
+ 
+ void QueuePage::start()
+ {
+     chrome_.measure(fonts_, "queue", {});
++    rows_.per = std::max(1, (int)((content_bottom() - tok::queueRowsTop) / sz().rowHeight));
+     list_.attach(&rows_, sz().rowHeight, tok::queueRowsTop, content_bottom());
+     list_.press_rows = true;
+ }
+@@ -2296,7 +2324,8 @@ void QueuePage::open(std::shared_ptr<const Snapshot> s, const Player* p, int64_t
+     list_.reset_model(&rows_, now, 0);
+     if (p && p->slots()) {
+         set_focus_slot((int)p->slot(), now, false);
+-        pos64 want = (pos64)(p->slot() / queue_cols()) * list_.pitch();
++        int k, row = rows_.row_of((int)p->slot(), k);
++        pos64 want = (pos64)(queue_cols() > 1 ? row / rows_.per * rows_.per : row) * list_.pitch();
+         list_.scroll().set(std::min<pos64>(want, list_.scroll().limit()));
+     }
+     rev_ = p ? p->queue_rev() : 0;
+@@ -2359,7 +2388,7 @@ void QueuePage::draw_content(Canvas& c, int64_t now, bool hide_focus, bool cover
+         int top = list_.row_px(r);
+         fx a = list_.row_alpha(r, now, tok::type_listPrimary_alpha, tok::type_listPrimary_alphaDim);
+         for (int k = 0; k < cols; k++) {
+-            int s = r * cols + k;
++            int s = rows_.slot_at(r, k);
+             if (s >= rows_.slots())
+                 break;
+             Row other;
+@@ -2410,8 +2439,9 @@ void QueuePage::render(Canvas& c, int64_t now, bool bare, bool hide_focus, bool
+ bool QueuePage::selection(std::vector<uint32_t>& tracks, uint32_t& start) const
+ {
+     tracks.clear();
+-    start = (uint32_t)std::max(0, focus_slot());
+-    return rows_.count() > 0;
++    int s = focus_slot();
++    start = (uint32_t)std::max(0, s);
++    return s >= 0 && rows_.count() > 0;
+ }
+ 
+ DetailPage::Act QueuePage::event(const Event& e, int64_t now)
+diff --git a/player/ui/detail.h b/player/ui/detail.h
+index b3346288..16419c43 100644
+--- a/player/ui/detail.h
++++ b/player/ui/detail.h
+@@ -802,19 +802,49 @@ private:
+     RingRow rings_{kAlbumRingGlyphs, kAlbumRingX, 3, false};
+ };
+ 
+-// A wide landscape canvas (the Pi panel's 614 u) shows the queue in two columns: each list row holds two
+-// queue slots, the even one on the left and the odd one on the right.
++// A wide landscape canvas (the Pi panel's 614 u) shows the queue in two columns, a screenful at a time: each
++// page of `per` rows reads down the left column and carries on down the right, and the next page picks up
++// from there. The list is padded to whole pages and settles on a page after a drag, so the columns stay in
++// order however the queue is moved or reordered.
+ constexpr int queue_cols() { return landscape() && tok::canvasW > ((fx)540 << kFxBits) ? 2 : 1; }
+ 
+ class QueueRows : public ListModel {
+ public:
+     std::shared_ptr<const Snapshot> s;
+     const Player* player = nullptr;
++    int per = 1;
+     int slots() const { return player ? (int)player->slots() : 0; }
+-    int count() const override { return (slots() + queue_cols() - 1) / queue_cols(); }
+-    void fill(int row, Row& out) const override { fill_slot(row * queue_cols(), out); }
++    int count() const override
++    {
++        if (queue_cols() == 1)
++            return slots();
++        int page = per * queue_cols();
++        return (slots() + page - 1) / page * per;
++    }
++    // The slot shown in column k of list row r (maybe past the end, on the last page), and back.
++    int slot_at(int r, int k) const
++    {
++        if (queue_cols() == 1)
++            return r;
++        return r / per * per * queue_cols() + k * per + r % per;
++    }
++    int row_of(int s, int& k) const
++    {
++        if (queue_cols() == 1) {
++            k = 0;
++            return s;
++        }
++        int j = s % (per * queue_cols());
++        k = j / per;
++        return s / (per * queue_cols()) * per + j % per;
++    }
++    void fill(int row, Row& out) const override { fill_slot(slot_at(row, 0), out); }
+     void fill_slot(int slot, Row& out) const;
+-    uint64_t key(int row, int) const override { return player->key_at((uint32_t)(row * queue_cols())); }
++    uint64_t key(int row, int) const override
++    {
++        int s = slot_at(row, 0);
++        return s < slots() ? player->key_at((uint32_t)s) : ~(uint64_t)row;
++    }
+     bool find(uint64_t key, int& row, int& col) const override;
+ };
+ 
+@@ -842,10 +872,19 @@ public:
+     ListView& pane() override { return list_; }
+     const ListView& pane() const override { return list_; }
+     // The queue slot under focus, and the first and last slots on screen, with two columns counted in.
++    bool step(int64_t now) override;
+     int focus_slot() const;
+     void set_focus_slot(int slot, int64_t now, bool animate);
+-    int first_slot() const { return list_.first_visible() * queue_cols(); }
+-    int last_slot() const { return list_.last_visible() * queue_cols() + queue_cols() - 1; }
++    // The slots on screen: rows first_visible..last_visible of each column.
++    template <class F> void visible_slots(F f) const
++    {
++        if (list_.first_visible() < 0)
++            return;
++        for (int k = 0; k < queue_cols(); k++)
++            for (int r = list_.first_visible(); r <= list_.last_visible(); r++)
++                if (int s = rows_.slot_at(r, k); s < rows_.slots())
++                    f(s);
++    }
+     bool page_moving(int64_t now) const override { return chrome_.moving(now); }
+     bool rest_busy(int64_t now)
+     {
+diff --git a/player/ui/nowplaying.cpp b/player/ui/nowplaying.cpp
+index 185575a9..9eaa6b85 100644
+--- a/player/ui/nowplaying.cpp
++++ b/player/ui/nowplaying.cpp
+@@ -376,6 +376,20 @@ bool NowPlaying::slide_commit(int dir, int64_t cap)
+     return true;
+ }
+ 
++bool NowPlaying::key_slide(int dir, int64_t now, int64_t cap)
++{
++    if (!player_ || drag_.touch || drag_.live || slide_busy())
++        return false;
++    drag_ = Slide{};
++    drag_.up = true;
++    drag_.up_at = now;
++    drag_.start = player_->track();
++    if (slide_commit(dir, cap))
++        return true;
++    drag_ = Slide{};
++    return false;
++}
++
+ fx NowPlaying::slide_offset(int64_t now) const
+ {
+     if (drag_.land_at >= 0)
+diff --git a/player/ui/nowplaying.h b/player/ui/nowplaying.h
+index 292314fb..323d7126 100644
+--- a/player/ui/nowplaying.h
++++ b/player/ui/nowplaying.h
+@@ -680,6 +680,8 @@ public:
+     uint32_t slide_start() const { return drag_.start; }
+     fx slide_offset(int64_t now) const;
+     bool slide_commit(int dir, int64_t cap);
++    // A next/previous key on now playing: the art slides over as after a swipe. False if a slide is under way.
++    bool key_slide(int dir, int64_t now, int64_t cap);
+     uint32_t slide_target() const { return drag_.target; }
+     bool slide_busy() const { return drag_.up || drag_.land_at >= 0 || drag_.target != kNone; }
+     bool slide_held(int64_t now) const;
+-- 
+2.43.0
+

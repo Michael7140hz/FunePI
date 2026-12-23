@@ -6,25 +6,37 @@ so it can be tried on hardware and thrown away if it goes wrong. It is built fro
 
 ## What this stage has
 
-Stage 1 of the landscape work:
+Stage 2 of the landscape work:
 
 - The panel runs in landscape at 1024×600. Rotation is **0** or **180** (web panel:
   player > settings > screen, or `FUNEOS_ROTATE` in `/etc/funeos/funeos.conf`).
   Touch follows the rotation at each start.
-- funeOS's own landscape layout (from its landscape handheld build), sized for the panel:
-  home, music, artist and album pages, now playing, the volume overlay, queue, settings,
-  menus and the screensaver.
+- **Now playing** fills the screen: large art on the left with the progress bar under it;
+  artist, album, song, the next songs and the shuffle/repeat/heart rings on the right.
+  Tapping the art opens the controls overlay as in portrait.
+- **Controls overlay** (option A): the volume number and the song on the left half;
+  +, previous, pause, next and − on the right half.
+- **Queue** in two columns, a screenful at a time: each page reads down the left column and
+  carries on down the right, and scrolling settles on the next page. Tap a song to play it,
+  hold it for the same menu as before.
+- **Knob/keyboard next and previous**: on now playing the art slides over as after a swipe;
+  on other screens the controls overlay opens with the new song.
+- **Artist and album pages** in two columns: name, art and the play/add/shuffle rings on
+  the left; albums or tracks on the right.
+- **Home**: the quickplay pins on the left at full width; the menu centred on the right,
+  with the play-all button next to "music" (drawn where it responds to touch).
+- Wider album grid (8 across). The music lists, settings, menus and the screensaver
+  are funeOS's own landscape layout, sized for the panel.
 - Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
   media keys, web panel, music share).
 
-The redesigned landscape screens (the mockups) come in later stages, a few screens
-per build: now playing with the split controls overlay and the two-column queue first,
-then home and the music lists, then settings, Bluetooth and the rest.
+Still to come: the music lists per the mockups, then settings, Bluetooth and the rest.
 
 ## Install
 
 Same as the main build: copy `funeos-rpi-landscape-prebuilt.tar.gz` to the Pi and run the
-installer, or upload it in the web panel's update page. An install over the portrait
+installer, or upload it in the web panel's update page ("choose file"). After that, the
+update page's "get the latest release" fetches the landscape branch's package. An install over the portrait
 build moves the rotation from 90/270 to 0. If the picture is upside down, pick
 "landscape, 180°" in the web panel.
 
@@ -36,3 +48,8 @@ Install the main `funeos-rpi-prebuilt.tar.gz` again, then set the portrait rotat
     sudo systemctl restart funeos
 
 (use 270 if that was your rotation before). Settings, music and pairings are kept.
+
+This build also points the web panel's "get the latest release" at the landscape branch.
+To point it back at the main build:
+
+    sudo sed -i 's#raw/landscape/release/funeos-rpi-landscape-prebuilt#raw/main/release/funeos-rpi-prebuilt#' /etc/funepi/update.conf

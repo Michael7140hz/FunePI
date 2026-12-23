@@ -85,7 +85,7 @@ The installer adds the kiosk software, sets up the DAC, starts funeOS at every b
     sudo reboot
     ```
 
-After the reboot the panel shows funeOS in portrait instead of the text console. What the installer changes is listed at the top of `install.sh`; it keeps a dated backup of `/boot/firmware/config.txt` before editing it. To install without the web panel and share, add `--no-admin`.
+After the reboot the panel shows funeOS in landscape instead of the text console. What the installer changes is listed at the top of `install.sh`; it keeps a dated backup of `/boot/firmware/config.txt` before editing it. To install without the web panel and share, add `--no-admin`.
 
 ## Step 4: Finish in the web panel
 
@@ -95,7 +95,7 @@ After the reboot the panel shows funeOS in portrait instead of the text console.
 4. At the top of the page, turn on **administrative access** and enter your password again. Without it you can browse music but not change settings.
 5. Open **FunePI** in the menu. The first time, it opens **setup**:
     - **Sound:** pick the DAC HAT that's fitted. Changing it means a restart at the end.
-    - **Screen:** pick rotate 90° or 270°. The panel switches as you pick, so choose the one that's upright. Touch is turned to match.
+    - **Screen:** pick landscape or landscape, 180°. The panel switches as you pick, so choose the one that's upright. Touch is turned to match.
     - **Music storage:** keep the **SD card** (the default, fine for most libraries). If your library won't fit, plug in a USB drive and choose it instead. Drives formatted ext4, exFAT, FAT32 or NTFS work as they are, nothing is erased, and you can copy over the music already on the card. Keep the drive plugged in: while it's unplugged, the panel won't add music, so nothing lands on the card by mistake.
     - **Music share:** set (or change) the share password.
     - **Finish setup**, then **restart now** if it asks.
@@ -116,7 +116,7 @@ funeOS picks up new music on its own.
 
 These need the real panel and DAC. Everything here is in the web panel's **player** section (or setup); no config files to edit.
 
-- [ ] **Screen upright.** If funeOS is upside down, switch between rotate 90° and 270° in **player > settings**, then **save and restart**.
+- [ ] **Screen upright.** If funeOS is upside down, switch between landscape and landscape, 180° in **player > settings**, then **save and restart**.
 - [ ] **Touch lines up.** Tap a tile and check the right one opens. Touch follows the screen rotation each time the player starts. If it's still rotated or mirrored, pick a rotation under **player > settings > touch** and save. If touch now looks rotated twice, pick **not rotated**.
 - [ ] **Sound from the DAC.** Play a track. If it's silent, check **player > sound card** lists your DAC (BossDAC for the Boss). If it doesn't, check the DAC choice in setup and that the Pi was restarted after it.
 - [ ] **Volume works.** Turn your amplifier or speakers down before the first song. funeOS's volume is PipeWire's, so it should move as you change it on screen.

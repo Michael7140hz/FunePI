@@ -1,0 +1,1271 @@
+From b102669eac7b06abb8082e5bffcb035c2dac1dd1 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Tue, 22 Dec 2026 22:18:15 -0600
+Subject: [PATCH 34/38] rpi landscape: use the landscape layout in now playing,
+ artist and album pages; two-column queue; volume controls in the right half
+
+---
+ player/board/rpi.h          |   2 +-
+ player/board/values-rpi.txt |   4 +-
+ player/tools/palcheck.txt   |   4 +-
+ player/ui/app.cpp           |  23 ++++---
+ player/ui/detail.cpp        | 119 +++++++++++++++++++++++++-----------
+ player/ui/detail.h          |  35 +++++++++--
+ player/ui/hud.cpp           |  12 ++--
+ player/ui/hud.h             |   7 +++
+ player/ui/nowplaying.cpp    | 116 +++++++++++++++++------------------
+ player/ui/rows.cpp          |   2 +-
+ player/ui/tokens-rpi.h      |  54 ++++++++--------
+ player/ui/tokens-rpi.txt    |  54 ++++++++--------
+ 12 files changed, 259 insertions(+), 173 deletions(-)
+
+diff --git a/player/board/rpi.h b/player/board/rpi.h
+index 2a8aaddf..7f7f8204 100644
+--- a/player/board/rpi.h
++++ b/player/board/rpi.h
+@@ -226,7 +226,7 @@ constexpr MemBudget kMem{GateMode::Total, 268288, 96256, true, 134217728, 943718
+                          0, 3937428, 791700, 3008636};
+ constexpr MemPlay kMemPlay{0, 0};
+ constexpr ArtPin kArtPin{};
+-constexpr int kThumbPx[] = {193, 128, 280, 93, 21, 100};
++constexpr int kThumbPx[] = {193, 128, 420, 93, 21, 100};
+ constexpr bool kArtAhead = false;
+ constexpr long kAheadFloorKb = 9728;
+ constexpr long kAheadSwitchKb = 5888;
+diff --git a/player/board/values-rpi.txt b/player/board/values-rpi.txt
+index ef2804f4..1df3bf63 100644
+--- a/player/board/values-rpi.txt
++++ b/player/board/values-rpi.txt
+@@ -239,7 +239,7 @@ trait kAheadSwitchKb 5888
+ trait kAheadMarginKb 1024
+ trait kCmaKb 0
+ trait kArtPin {art=0,bt_art=0}
+-trait kThumbPx {193,128,280,93,21,100}
++trait kThumbPx {193,128,420,93,21,100}
+ trait kArtAskedFirst 1
+ trait kArtPreload 1
+ trait kSaverGroundCut 0
+@@ -324,7 +324,7 @@ macro FD_PREFETCH -
+ type Pix 4
+ type Presenter fd::HostPresenter
+ type Backend fd::CpuBackend
+-thumbs 193 128 280 93 21 100
++thumbs 193 128 420 93 21 100
+ tok u 1.6666667
+ pred ab 0
+ pred bcb 0
+diff --git a/player/tools/palcheck.txt b/player/tools/palcheck.txt
+index 6417662d..3800956c 100644
+--- a/player/tools/palcheck.txt
++++ b/player/tools/palcheck.txt
+@@ -81,13 +81,13 @@ ui/detail.cpp|draw_centered(c, g.ring(size, stroke), cx, cy, kWhite, a);|1
+ ui/detail.cpp|draw_centered(c, g.glyph(glyph, size / 2), cx, cy, kWhite, a);|1
+ ui/detail.cpp|lit ? 256 : alpha256(al), clip, {}, lit ? accent(ui_scheme()) : kWhite))|1
+ ui/detail.cpp|alpha256(role::detailSub.alpha), {tx, top, right, top + px(tok::detailRow)}, {}, kWhite))|1
+-ui/detail.cpp|px(tok::detailLabelBaseline), kWhite, alpha256(role::detailLabel.alpha)))|1
++ui/detail.cpp|px(kArtist.label_y), kWhite, alpha256(role::detailLabel.alpha)))|1
+ ui/detail.cpp|{px(tok::hubEdge) + dx, 0, kPortraitW + dx, kPortraitH}, {}, kWhite);|1
+ ui/detail.cpp|alpha256(role::npArtist.alpha), clip, {}, kWhite) |||1
+ ui/detail.cpp|alpha256(role::npAlbum.alpha), clip, {}, kWhite))|1
+ ui/detail.cpp|c.fill({ax, ay, ax + side, ay + side}, tok::color_tile);|1
+ ui/detail.cpp|kWhite, alpha256(role::listCount.alpha)))|1
+-ui/detail.cpp|px(tok::detailLabelBaseline), kWhite, alpha256(role::detailLabel.alpha)) &&|1
++ui/detail.cpp|px(kArtist.label_y), kWhite, alpha256(role::detailLabel.alpha)) &&|1
+ ui/detail.cpp|draw_centered(c, glyphs_.ring(d, px(f ? tok::ringStrokeFocused : tok::ringStrokeIdle)), cx, cy, kWhite,|1
+ ui/detail.cpp|draw_centered(c, glyphs_.glyph(kAlbumRingGlyphs[(int)r - (int)AlbumRaster::GlyphPlay], d / 2), cx, cy, kWhite,|1
+ ui/detail.cpp|at.y0 + px(tok::npTextTop) - top, alpha256(role::npArtist.alpha), at, {}, kWhite) &&|1
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index dc2e253d..7cec5906 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -4295,7 +4295,7 @@ std::vector<GpuSlotSize> App::gpu_classes(bool probe, const int* counts, bool fo
+     s[kClsRowTail] = {gl::kScreenSlotW, gl::kTailRows + 2};
+     for (int k = 0; k < 4; k++)
+         s[(size_t)kClsHudStatic + k] = {hud_layout(k >= 2).atlas[k & 1].w, hud_layout(k >= 2).atlas[k & 1].h};
+-    int art = std_px(tok::npArt) + 2;
++    int art = std_px(np_lay().art) + 2;
+     s[kClsNpArt] = {art, art};
+     s[kClsNpText] = {gl::kScreenSlotW, NowPlaying::kTextBoxH + 2};
+     s[kClsNpGlow] = {gl::kScreenSlotW, NowPlaying::kGlowBoxH + 2};
+@@ -10231,11 +10231,11 @@ void App::run_queue_verb(const std::string& verb, uint32_t slot, int64_t now)
+     } else if (verb == "play next") {
+         uint32_t cur = player_->slot();
+         if (player_->play_next_at(slot))
+-            l.set_focus((int)(slot < cur ? cur : cur + 1), 0, now, true);
++            queue_.set_focus_slot((int)(slot < cur ? cur : cur + 1), now, true);
+     } else if (verb == "move up" || verb == "move down") {
+         int d = verb == "move up" ? -1 : 1;
+         if (player_->move_at(slot, d))
+-            l.set_focus((int)slot + d, 0, now, true);
++            queue_.set_focus_slot((int)slot + d, now, true);
+     }
+     queue_.sync(now);
+     l.ensure_visible(now);
+@@ -13470,7 +13470,7 @@ Xform App::wake_xf(int band, int64_t now) const
+ {
+     if (band == NowPlaying::kWakeTitle || band == NowPlaying::kWakeNext)
+         return zoom_xf(wake_scale(band, now), fx_int(px(tok::npWakeTitleX)),
+-                       fx_int(px(tok::npTitleY + tok::npWakeTitleDrop)));
++                       fx_int(px(np_lay().title_y + tok::npWakeTitleDrop)));
+     Rect ar = np_.art_rect();
+     fx ax = fx_int(ar.x0 + ar.x1) / 2, ay = fx_int(ar.y0 + ar.y1) / 2;
+     if (band == NowPlaying::kWakeArt)
+@@ -14590,7 +14590,7 @@ uint64_t App::cover_lay_want()
+         return 0;
+     const Image* tile = nullptr;
+     uint64_t key = 0;
+-    if (tiles_.cover(seen_track(), std_px(tok::npArt), true, tile, key) != CoverTile::Ready)
++    if (tiles_.cover(seen_track(), std_px(np_lay().art), true, tile, key) != CoverTile::Ready)
+         return 0;
+     if (tile != cover_tile_ || key != cover_key_) {
+         cover_tile_ = tile;
+@@ -20509,7 +20509,7 @@ bool App::sheet_target(SheetTarget& t)
+     }
+     if (top() == PageId::Queue) {
+         int n = player_ ? (int)player_->slots() : 0;
+-        int i = queue_.pane().focus_row();
++        int i = queue_.focus_slot();
+         if (i < 0 || i >= n)
+             return false;
+         int cur = (int)player_->slot();
+@@ -20523,7 +20523,10 @@ bool App::sheet_target(SheetTarget& t)
+         std::shared_ptr<const Snapshot> lib = player_->library();
+         if (lib && player_->track_at((uint32_t)i) < lib->tracks())
+             sheet_verbs_.push_back("info");
+-        t.title = queue_.pane().slot(i).primary;
++        {
++            TrackView v = player_->info(player_->track_at((uint32_t)i));
++            t.title = v.valid ? v.title : std::string();
++        }
+         t.queue = true;
+         t.named = true;
+         t.slot = (uint32_t)i;
+@@ -26655,7 +26658,7 @@ void App::remote_held(RemoteHeld& h) const
+     if (!in_stack(PageId::Queue))
+         return;
+     const ListView& q = queue_.pane();
+-    for (int s = q.first_visible(); s >= 0 && s <= q.last_visible(); s++)
++    for (int s = queue_.first_slot(); q.first_visible() >= 0 && s <= queue_.last_slot() && s < (int)player_->slots(); s++)
+         h.keys.insert(player_->remote_key_at((uint32_t)s));
+ }
+ 
+@@ -27510,7 +27513,7 @@ void App::ask_art(uint32_t track)
+ {
+     if (track == kNone)
+         track = player_->track();
+-    if (np_.variant() || !tiles_.first(track, std_px(tok::npArt))) {
++    if (np_.variant() || !tiles_.first(track, std_px(np_lay().art))) {
+         drop_art_ask();
+         return;
+     }
+@@ -29453,7 +29456,7 @@ void App::fold_tick(int64_t now)
+     const Image* tile = nullptr;
+     if (want && !b->folded && board::kBackdropRows && cover && player_) {
+         uint64_t key = 0;
+-        CoverTile st = tiles_.cover(player_->track(), std_px(tok::npArt), false, tile, key);
++        CoverTile st = tiles_.cover(player_->track(), std_px(np_lay().art), false, tile, key);
+         if (st != CoverTile::Ready || tile != cover_tile_ || key != cover_key_ || cover_pic_ != b->key)
+             tile = nullptr;
+     }
+diff --git a/player/ui/detail.cpp b/player/ui/detail.cpp
+index c5097623..6985286e 100644
+--- a/player/ui/detail.cpp
++++ b/player/ui/detail.cpp
+@@ -60,6 +60,14 @@ int RingRow::hit(fx sx) const
+     return h;
+ }
+ 
++// The artist page's rings sit at its own row height: lower, in the left column, on a landscape canvas.
++static int artist_ring_hit(const RingRow& r, fx x, fx y)
++{
++    fx half = (tok::detailBlockRing + tok::detailRingGap) / 2;
++    fx cy = kArtist.ring_top + tok::detailBlockRing / 2, sy = to_std(y);
++    return sy >= cy - half && sy < cy + half ? r.hit(to_std(x)) : -1;
++}
++
+ int RingRow::hit(fx x, fx y) const
+ {
+     fx half = (tok::detailBlockRing + tok::detailRingGap) / 2;
+@@ -457,8 +465,8 @@ DetailPage::Act DetailPage::list_touch(const Event& e, int64_t now, int& row)
+ void ArtistPage::start()
+ {
+     chrome_.measure(fonts_, "artists", {"albums", "songs"});
+-    panes_[0].attach(&albums_, kept_u(tok::detailRow), kept_u(tok::detailRowsTop), content_bottom());
+-    panes_[1].attach(&songs_, tok::rowSong, kept_u(tok::detailRowsTop), content_bottom());
++    panes_[0].attach(&albums_, kept_u(tok::detailRow), kept_u(kArtist.rows_top), content_bottom());
++    panes_[1].attach(&songs_, tok::rowSong, kept_u(kArtist.rows_top), content_bottom());
+     panes_[0].press_rows = panes_[1].press_rows = true;
+     panes_[0].art_rows = true;
+     albums_.lit = &lit_;
+@@ -820,7 +828,7 @@ int ArtistPage::ring_press(int64_t now, int focus, RingAt* at, fx* lit, int cap)
+ {
+     Scope scope(Fit::Std, "artist.block");
+     int ring = px(tok::detailBlockRing);
+-    return rings_.lit_row(px(tok::detailRingTop) + ring / 2, ring, focus, now, at, lit, cap);
++    return rings_.lit_row(px(kArtist.ring_top) + ring / 2, ring, focus, now, at, lit, cap);
+ }
+ 
+ bool ArtistPage::row_ring(int row, bool focused, RingAt& at)
+@@ -928,8 +936,8 @@ void ArtistPage::render(Canvas& c, int64_t now, bool bare, bool hide_focus, bool
+     {
+         Scope scope(Fit::Std, "artist.block");
+         draw_rings(c, now, hide_focus);
+-        if (!fonts_.draw(c, role::detailLabel.style(), "in collection", to64(tok::hubEdge),
+-                         px(tok::detailLabelBaseline), kWhite, alpha256(role::detailLabel.alpha)))
++        if (!fonts_.draw(c, role::detailLabel.style(), "in collection", to64(kArtist.label_x),
++                         px(kArtist.label_y), kWhite, alpha256(role::detailLabel.alpha)))
+             retry_ = true;
+     }
+     Rect area = content_rect();
+@@ -975,7 +983,7 @@ void ArtistPage::draw_rings(Canvas& c, int64_t now, bool hide_focus)
+ {
+     Scope scope(Fit::Std, "artist.block");
+     int ring = px(tok::detailBlockRing);
+-    rings_.draw(c, glyphs_, px(tok::detailRingTop) + ring / 2, ring, rings_.on && !hide_focus ? rings_.ring : -1, now,
++    rings_.draw(c, glyphs_, px(kArtist.ring_top) + ring / 2, ring, rings_.on && !hide_focus ? rings_.ring : -1, now,
+                 !rest_);
+ }
+ 
+@@ -983,13 +991,13 @@ void ArtistPage::block_rings(Canvas& c, int dy, bool focused)
+ {
+     Scope scope(Fit::Std, "artist.block");
+     int ring = px(tok::detailBlockRing);
+-    rings_.draw(c, glyphs_, px(tok::detailRingTop) + ring / 2 + dy, ring, focused ? rings_.ring : -1, 0, false);
++    rings_.draw(c, glyphs_, px(kArtist.ring_top) + ring / 2 + dy, ring, focused ? rings_.ring : -1, 0, false);
+ }
+ 
+ Rect ArtistPage::ring_band() const
+ {
+     Scope scope(Fit::Std, "artist.block");
+-    int top = px(tok::detailRingTop);
++    int top = px(kArtist.ring_top);
+     return Rect{0, top, kPortraitW, top + px(tok::detailBlockRing) + 2};
+ }
+ 
+@@ -1004,7 +1012,7 @@ int ArtistPage::block_bands(Rect* out, int cap) const
+     put(name_band().unite(name_prev_));
+     put(ring_band());
+     Scope scope(Fit::Std, "artist.block");
+-    int lp = role::detailLabel.style().px, lb = px(tok::detailLabelBaseline);
++    int lp = role::detailLabel.style().px, lb = px(kArtist.label_y);
+     put(Rect{0, lb - fonts_.ascent(lp) - 1, kPortraitW, lb + fonts_.descent(lp) + 1});
+     return n;
+ }
+@@ -1030,8 +1038,8 @@ bool ArtistPage::block_draw(Canvas& c, bool focused)
+         ok = draw_name(c, 0) && ok;
+         block_rings(c, 0, false);
+         Scope scope(Fit::Std, "artist.block");
+-        ok = fonts_.draw(c, role::detailLabel.style(), "in collection", to64(tok::hubEdge),
+-                         px(tok::detailLabelBaseline), kWhite, alpha256(role::detailLabel.alpha)) &&
++        ok = fonts_.draw(c, role::detailLabel.style(), "in collection", to64(kArtist.label_x),
++                         px(kArtist.label_y), kWhite, alpha256(role::detailLabel.alpha)) &&
+              ok;
+     }
+     c.set_clip(keep);
+@@ -1047,7 +1055,7 @@ uint64_t ArtistPage::block_version() const
+ Rect ArtistPage::ring_area() const
+ {
+     Scope scope(Fit::Std, "artist.block");
+-    int top = px(tok::detailRingTop), h = ring_halo(px(tok::detailBlockRing)) + 1;
++    int top = px(kArtist.ring_top), h = ring_halo(px(tok::detailBlockRing)) + 1;
+     return Rect{0, top - h, kPortraitW, top + px(tok::detailBlockRing) + h};
+ }
+ 
+@@ -1066,7 +1074,7 @@ void ArtistPage::leave_bands(std::vector<Rect>& r, std::vector<Part>& p) const
+ {
+     int top = -1;
+     name_dy(&top);
+-    detail_leave_bands(std_px(tok::detailRowsTop), top, pane(), rings_.on ? rings_.ring : -1, !rings_.on, r, p);
++    detail_leave_bands(std_px(kArtist.rows_top), top, pane(), rings_.on ? rings_.ring : -1, !rings_.on, r, p);
+ }
+ 
+ Rect ArtistPage::act_press(Canvas& c, int64_t now)
+@@ -1274,10 +1282,10 @@ DetailPage::Act ArtistPage::event(const Event& e, int64_t now)
+         touch_down_ = true;
+         touch_x_ = e.x;
+         touch_y_ = e.y;
+-        touch_list_ = e.y >= kept_u(tok::detailRowsTop);
++        touch_list_ = e.y >= kept_u(kArtist.rows_top);
+         was_on_ = rings_.on;
+         was_ring_ = rings_.ring;
+-        rings_.touch = rings_.hit(e.x, e.y);
++        rings_.touch = artist_ring_hit(rings_, e.x, e.y);
+         if (rings_.touch >= 0) {
+             rings_.on = true;
+             rings_.ring = rings_.touch;
+@@ -1432,8 +1440,9 @@ Rect AlbumPage::spot_tick()
+ 
+ void AlbumPage::attach_rows(bool force)
+ {
+-    fx band = has_rings() ? tok::detailBlockRing + tok::albumRowsGap : 0;
+-    fx top = kept_u(tok::albumRowsTop + band), collapse = kept_u(kShrink + kDock + band);
++    fx band = has_rings() && kAlbum.docks ? tok::detailBlockRing + tok::albumRowsGap : 0;
++    fx top = kAlbum.docks ? kept_u(tok::albumRowsTop + band) : kept_u(kAlbum.rows_top);
++    fx collapse = kAlbum.docks ? kept_u(kShrink + kDock + band) : 0;
+     if (force || top != list_.top() || collapse != list_.collapse())
+         list_.attach(&rows_, sz().rowHeight, top, content_bottom(), collapse);
+     list_.first_docks = band > 0;
+@@ -1687,7 +1696,7 @@ void detail_leave_bands(int rows, int name_top, const ListView& list, int press_
+         Scope scope(Fit::Std, "artist.block");
+         ring = px(tok::detailBlockRing);
+         halo = ring_halo(ring) + 1;
+-        top = px(tok::detailRingTop);
++        top = px(kArtist.ring_top);
+         for (int i = 0; i < 3; i++)
+             cx[i] = px(kArtistRingX[i]) + ring / 2;
+     }
+@@ -1711,6 +1720,8 @@ int AlbumPage::ring_alpha() const
+ {
+     if (!has_rings())
+         return 0;
++    if (!kAlbum.docks)
++        return 256;
+     pos64 fade = kept_u(tok::albumRingFade), l = std::clamp<pos64>(list_.lift() - ring_fade_start(), 0, fade);
+     return (int)(256 * (fade - l) / fade);
+ }
+@@ -1720,7 +1731,7 @@ int AlbumPage::ring_press(int64_t now, int focus, RingAt* at, fx* lit, int cap)
+     if (ring_alpha() != 256)
+         return 0;
+     int bottom = px(content_bottom()), top = ring_top_px();
+-    Rect art{0, px64(rows_top() - kept_u(tok::albumRowsGap)), kPortraitW, bottom};
++    Rect art = ring_clip(bottom);
+     Scope scope(Fit::Std, "album.block");
+     int ring = px(tok::detailBlockRing);
+     int n = rings_.lit_row(top + ring / 2, ring, focus, now, at, lit, cap);
+@@ -1731,6 +1742,13 @@ int AlbumPage::ring_press(int64_t now, int focus, RingAt* at, fx* lit, int cap)
+ 
+ int AlbumPage::ring_hit(fx x, fx y) const
+ {
++    if (!kAlbum.docks) {
++        fx half = (tok::detailBlockRing + tok::detailRingGap) / 2;
++        pos64 cy = ring_top_u() + kept_u(tok::detailBlockRing / 2);
++        if (!has_rings() || x >= kAlbum.rows_x || (pos64)y < cy - kept_u(half) || (pos64)y >= cy + kept_u(half))
++            return -1;
++        return rings_.hit(to_std(x));
++    }
+     pos64 bottom = std::min<pos64>(ring_bottom(), content_bottom());
+     if (ring_alpha() <= 0 || (pos64)y < rows_top() || (pos64)y >= bottom)
+         return -1;
+@@ -1751,8 +1769,8 @@ bool AlbumPage::ring_px(int i, int& x, int& y) const
+ 
+ Rect AlbumPage::ring_area() const
+ {
+-    int bottom = std::min(list_.view_px(), px(content_bottom()));
+-    return Rect{0, px64(rows_top() - kept_u(tok::albumRowsGap)), kPortraitW, bottom}.intersect(kScreen);
++    int bottom = kAlbum.docks ? std::min(list_.view_px(), px(content_bottom())) : px(content_bottom());
++    return ring_clip(bottom).intersect(kScreen);
+ }
+ 
+ void AlbumPage::draw_rings(Canvas& c, int64_t now, bool hide_focus)
+@@ -1762,8 +1780,8 @@ void AlbumPage::draw_rings(Canvas& c, int64_t now, bool hide_focus)
+         return;
+     Rect keep = c.clip();
+     int bottom = px(content_bottom()), top = ring_top_px();
+-    Rect rows{0, px64(rows_top()), kPortraitW, bottom};
+-    Rect art{0, px64(rows_top() - kept_u(tok::albumRowsGap)), kPortraitW, bottom};
++    Rect art = ring_clip(bottom);
++    Rect rows = kAlbum.docks ? Rect{0, px64(rows_top()), kPortraitW, bottom} : art;
+     Scope scope(Fit::Std, "album.block");
+     int ring = px(tok::detailBlockRing), cy = top + ring / 2;
+     c.set_clip(art.intersect(keep));
+@@ -1868,7 +1886,7 @@ AlbumQuads AlbumPage::quads(int64_t now, bool hide_focus, bool covered)
+     int bottom = px(content_bottom()), top = ring_top_px(), tx = px64(text_x());
+     q.pane_y = list_.view_px();
+     q.rows_clip = {0, px64(rows_top()), kPortraitW, bottom};
+-    q.press_clip = {0, px64(rows_top() - kept_u(tok::albumRowsGap)), kPortraitW, bottom};
++    q.press_clip = ring_clip(bottom);
+     q.ring_a = ring_alpha();
+     q.focused = rings_.on && !hide_focus ? rings_.ring : -1;
+     q.rows_focus = !hide_focus && !covered;
+@@ -1901,7 +1919,8 @@ bool AlbumPage::paint_row(Canvas& c, int r, int top, int64_t now, bool focus_sho
+     bool rings = rings_.on && !rings_off;
+     fx a = rings ? tok::type_listPrimary_alphaDim
+                  : list_.row_alpha(r, now, tok::type_listPrimary_alpha, tok::type_listPrimary_alphaDim);
+-    return draw_list_row(c, fonts_, &glyphs_, list_.slot(r), top, a, false, list_.glow(r, now), now, focus_shown && !rings);
++    return draw_list_row(c, fonts_, &glyphs_, list_.slot(r), top, a, false, list_.glow(r, now), now, focus_shown && !rings,
++                         px(kAlbum.rows_x));
+ }
+ 
+ bool AlbumPage::paint_rows(Canvas& c, int y0, int y1, int at, int64_t now, bool focus_shown, bool rings_off)
+@@ -2193,9 +2212,9 @@ DetailPage::Act AlbumPage::event(const Event& e, int64_t now)
+     }
+ }
+ 
+-void QueueRows::fill(int row, Row& out) const
++void QueueRows::fill_slot(int row, Row& out) const
+ {
+-    if (row < 0 || row >= count())
++    if (row < 0 || row >= slots())
+         return;
+     out.kind = Row::Item;
+     out.number = std::to_string(row + 1);
+@@ -2212,11 +2231,26 @@ bool QueueRows::find(uint64_t k, int& row, int& col) const
+     int s = player ? player->slot_of_key((uint32_t)k) : -1;
+     if (s < 0)
+         return false;
+-    row = s;
++    row = s / queue_cols();
+     col = 0;
+     return true;
+ }
+ 
++int QueuePage::focus_slot() const
++{
++    int r = list_.focus_row();
++    if (r < 0)
++        return r;
++    int s = r * queue_cols() + (queue_cols() > 1 ? col_ : 0);
++    return std::min(s, rows_.slots() - 1);
++}
++
++void QueuePage::set_focus_slot(int slot, int64_t now, bool animate)
++{
++    col_ = slot % queue_cols();
++    list_.set_focus(slot / queue_cols(), 0, now, animate);
++}
++
+ void QueuePage::start()
+ {
+     chrome_.measure(fonts_, "queue", {});
+@@ -2261,8 +2295,8 @@ void QueuePage::open(std::shared_ptr<const Snapshot> s, const Player* p, int64_t
+     rows_.player = p;
+     list_.reset_model(&rows_, now, 0);
+     if (p && p->slots()) {
+-        list_.set_focus((int)p->slot(), 0, now, false);
+-        pos64 want = (pos64)p->slot() * list_.pitch();
++        set_focus_slot((int)p->slot(), now, false);
++        pos64 want = (pos64)(p->slot() / queue_cols()) * list_.pitch();
+         list_.scroll().set(std::min<pos64>(want, list_.scroll().limit()));
+     }
+     rev_ = p ? p->queue_rev() : 0;
+@@ -2319,13 +2353,29 @@ void QueuePage::draw_content(Canvas& c, int64_t now, bool hide_focus, bool cover
+             draw_line(c, (pos64)list_.top(), "nothing here");
+         return;
+     }
++    int cols = queue_cols(), w = px(canvas_w() - tok::hubEdge), half = w / cols;
++    Rect keep = c.clip();
+     for (int r = list_.first_visible(); r <= list_.last_visible(); r++) {
+         int top = list_.row_px(r);
+         fx a = list_.row_alpha(r, now, tok::type_listPrimary_alpha, tok::type_listPrimary_alphaDim);
+-        if (!draw_list_row(c, fonts_, &glyphs_, list_.slot(r), top, a, false, list_.glow(r, now), now,
+-                           !hide_focus && !covered))
+-            retry_ = true;
++        for (int k = 0; k < cols; k++) {
++            int s = r * cols + k;
++            if (s >= rows_.slots())
++                break;
++            Row other;
++            if (k) {
++                rows_.fill_slot(s, other);
++                other.index = s;
++            }
++            const Row& row = k ? other : list_.slot(r);
++            int left = k * half, right = k + 1 < cols ? left + half - px(tok::gutter) : px(canvas_w());
++            c.set_clip(Rect{left, keep.y0, right, keep.y1}.intersect(keep));
++            PressGlow* glow = k == (cols > 1 ? col_ : 0) ? list_.glow(r, now) : nullptr;
++            if (!draw_list_row(c, fonts_, &glyphs_, row, top, a, false, glow, now, !hide_focus && !covered, left))
++                retry_ = true;
++        }
+     }
++    c.set_clip(keep);
+ }
+ 
+ bool QueuePage::press_served(int64_t now) { return status_.empty() && DetailPage::press_served(now); }
+@@ -2360,7 +2410,7 @@ void QueuePage::render(Canvas& c, int64_t now, bool bare, bool hide_focus, bool
+ bool QueuePage::selection(std::vector<uint32_t>& tracks, uint32_t& start) const
+ {
+     tracks.clear();
+-    start = (uint32_t)list_.focus_row();
++    start = (uint32_t)std::max(0, focus_slot());
+     return rows_.count() > 0;
+ }
+ 
+@@ -2379,6 +2429,7 @@ DetailPage::Act QueuePage::event(const Event& e, int64_t now)
+         touch_y_ = e.y;
+         touch_list_ = e.y >= tok::queueRowsTop;
+         if (touch_list_) {
++            col_ = queue_cols() > 1 && e.x >= (canvas_w() - tok::hubEdge) / queue_cols() ? 1 : 0;
+             int row;
+             list_touch(e, now, row);
+         }
+diff --git a/player/ui/detail.h b/player/ui/detail.h
+index 987b5323..b3346288 100644
+--- a/player/ui/detail.h
++++ b/player/ui/detail.h
+@@ -679,9 +679,22 @@ public:
+     pos64 art_top() const { return (pos64)kept_u(album_lay().art_top) - dock(); }
+     pos64 text_rise() const;
+     pos64 text_x() const;
+-    pos64 rows_top() const { return art_top() + art_side() + kept_u(tok::albumRowsGap); }
++    // Portrait: the rings ride on top of the track rows and scroll away with them. Landscape: the art and the
++    // rings stay put in the left column and the rows run down the right column from the top.
++    pos64 ring_top_u() const { return art_top() + art_side() + kept_u(tok::albumRowsGap); }
++    pos64 rows_top() const { return album_lay().docks ? ring_top_u() : (pos64)kept_u(album_lay().rows_top); }
++    Rect ring_clip(int bottom) const
++    {
++        if (album_lay().docks)
++            return {0, px64(rows_top() - kept_u(tok::albumRowsGap)), kPortraitW, bottom};
++        return {0, px64(ring_top_u() - kept_u(tok::albumRowsGap)), px(album_lay().rows_x), bottom};
++    }
+     bool has_rings() const { return !rows_.tracks.empty(); }
+-    int ring_top_px() const { return px64((pos64)kept_u(tok::albumRowsTop) - list_.top()) + list_.view_px(); }
++    int ring_top_px() const
++    {
++        return album_lay().docks ? px64((pos64)kept_u(tok::albumRowsTop) - list_.top()) + list_.view_px()
++                                 : px64(ring_top_u());
++    }
+     pos64 ring_bottom() const { return (pos64)list_.top() - list_.offset(); }
+     pos64 ring_fade_start() const
+     {
+@@ -789,13 +802,19 @@ private:
+     RingRow rings_{kAlbumRingGlyphs, kAlbumRingX, 3, false};
+ };
+ 
++// A wide landscape canvas (the Pi panel's 614 u) shows the queue in two columns: each list row holds two
++// queue slots, the even one on the left and the odd one on the right.
++constexpr int queue_cols() { return landscape() && tok::canvasW > ((fx)540 << kFxBits) ? 2 : 1; }
++
+ class QueueRows : public ListModel {
+ public:
+     std::shared_ptr<const Snapshot> s;
+     const Player* player = nullptr;
+-    int count() const override { return player ? (int)player->slots() : 0; }
+-    void fill(int row, Row& out) const override;
+-    uint64_t key(int row, int) const override { return player->key_at((uint32_t)row); }
++    int slots() const { return player ? (int)player->slots() : 0; }
++    int count() const override { return (slots() + queue_cols() - 1) / queue_cols(); }
++    void fill(int row, Row& out) const override { fill_slot(row * queue_cols(), out); }
++    void fill_slot(int slot, Row& out) const;
++    uint64_t key(int row, int) const override { return player->key_at((uint32_t)(row * queue_cols())); }
+     bool find(uint64_t key, int& row, int& col) const override;
+ };
+ 
+@@ -822,6 +841,11 @@ public:
+     bool selection(std::vector<uint32_t>& tracks, uint32_t& start) const override;
+     ListView& pane() override { return list_; }
+     const ListView& pane() const override { return list_; }
++    // The queue slot under focus, and the first and last slots on screen, with two columns counted in.
++    int focus_slot() const;
++    void set_focus_slot(int slot, int64_t now, bool animate);
++    int first_slot() const { return list_.first_visible() * queue_cols(); }
++    int last_slot() const { return list_.last_visible() * queue_cols() + queue_cols() - 1; }
+     bool page_moving(int64_t now) const override { return chrome_.moving(now); }
+     bool rest_busy(int64_t now)
+     {
+@@ -846,6 +870,7 @@ private:
+     ListView list_;
+     uint32_t rev_ = 0, slot_ = 0, slots_ = 0, remote_rev_ = 0, rows_rev_ = 0;
+     int64_t left_ms_ = 0;
++    int col_ = 0;
+     std::string shown_count_;
+ };
+ 
+diff --git a/player/ui/hud.cpp b/player/ui/hud.cpp
+index cb3886a9..07d26b94 100644
+--- a/player/ui/hud.cpp
++++ b/player/ui/hud.cpp
+@@ -453,7 +453,7 @@ void VolumeHud::anchor(int percent)
+ }
+ int VolumeHud::hit(fx x, fx y, fx k, fx size) const
+ {
+-    fx r = fx_mul(tok::vol_hit / 2, size), cx = tok::canvasW / 2, ry = kVol.ring_y;
++    fx r = fx_mul(tok::vol_hit / 2, size), cx = vol_cx(), ry = kVol.ring_y;
+     auto in = [&](fx gx, fx gy, fx h) { return x >= gx - h && x < gx + h && y >= gy - h && y < gy + h; };
+     if (in(tok::vol_exitX, tok::vol_exitY, tok::adjustExit / 2))
+         return Exit;
+@@ -854,7 +854,7 @@ void VolumeHud::plate(fx k, double* h) const
+     Scope scope(Fit::Kept, "vol");
+     double rx, ry;
+     pose_at(k, rx, ry);
+-    tilt_matrix({rx, ry, 0}, 1, kPortraitW / 2.0, kPortraitH / 2.0, eye_px(), h);
++    tilt_matrix({rx, ry, 0}, 1, px(vol_cx()), kPortraitH / 2.0, eye_px(), h);
+ }
+ 
+ Rect VolumeHud::box(int i) const
+@@ -1273,7 +1273,7 @@ void VolumeHud::build_readout(Fonts& f)
+ {
+     TextStyle rs = role::overlayNumber.style();
+     int rb = px(tok::vol_ringY) + fx_round(fx_mul(fx_int(rs.px), tok::adjustNumberDrop));
+-    build_text(PReadout, f, rs, readout_, kPortraitW / 2 * 64 - f.width64(rs, readout_.c_str()) / 2, rb, kScreen);
++    build_text(PReadout, f, rs, readout_, px(vol_cx()) * 64 - f.width64(rs, readout_.c_str()) / 2, rb, kScreen);
+     part_readout_ = readout_;
+ }
+ 
+@@ -1299,7 +1299,7 @@ void VolumeHud::build_seek(Fonts& f)
+ void VolumeHud::build(Fonts& f, GlyphCache& g, bool spare)
+ {
+     Scope scope(Fit::Kept, "vol");
+-    int cx = kPortraitW / 2, ry = px(tok::vol_ringY);
++    int cx = px(vol_cx()), ry = px(tok::vol_ringY);
+     if (!built_) {
+         int spx = px(tok::vol_skip), gx = px(tok::vol_skipX), rpx = px(tok::vol_ring), stroke = px(tok::vol_ringStroke);
+         int d = rpx - 2 * stroke, skip = px(tok::vol_glowSkip);
+@@ -1503,7 +1503,7 @@ int VolumeHud::part_alpha(int i, const Look& l, fx pk) const
+ 
+ void VolumeHud::anchor_of(int i, int& ax, int& ay) const
+ {
+-    int cx = kPortraitW / 2, ry = px(tok::vol_ringY), sx = px(tok::vol_skipX);
++    int cx = px(vol_cx()), ry = px(tok::vol_ringY), sx = px(tok::vol_skipX);
+     const Rect& r = part_[i].r;
+     ax = cx;
+     ay = ry;
+@@ -1538,7 +1538,7 @@ Xform VolumeHud::flat_xform(int i, const Look& l) const
+     Xform xf;
+     if (i == PNumber || i == PReadout || i >= kPlateParts)
+         return xf;
+-    int ax, ay, cx = kPortraitW / 2, ry = px(tok::vol_ringY);
++    int ax, ay, cx = px(vol_cx()), ry = px(tok::vol_ringY);
+     anchor_of(i, ax, ay);
+     xf.scale = l.size;
+     xf.x = fx_int(cx) + fx_mul(fx_int(ax - cx), l.k) - fx_mul(l.size, fx_int(ax));
+diff --git a/player/ui/hud.h b/player/ui/hud.h
+index 923b371a..1ede77e3 100644
+--- a/player/ui/hud.h
++++ b/player/ui/hud.h
+@@ -23,6 +23,13 @@ struct VolLay {
+     fx ring_y, minus_y, text_bottom;
+ };
+ 
++// The round controls' centre. A wide landscape canvas (the Pi panel's 614 u) puts them in its right
++// half, leaving the left half to the volume number and the song; narrower canvases keep the middle.
++constexpr fx vol_cx()
++{
++    return landscape() && tok::canvasW > ((fx)540 << kFxBits) ? tok::canvasW / 4 * 3 : tok::canvasW / 2;
++}
++
+ constexpr VolLay vol_lay()
+ {
+     const bool land = landscape();
+diff --git a/player/ui/nowplaying.cpp b/player/ui/nowplaying.cpp
+index 5c70b8e2..185575a9 100644
+--- a/player/ui/nowplaying.cpp
++++ b/player/ui/nowplaying.cpp
+@@ -454,27 +454,27 @@ bool NowPlaying::art_fading()
+     if (art_track_ == kNone)
+         return false;
+     Scope scope(Fit::Kept, "np");
+-    int side = std_px(tok::npArt);
++    int side = std_px(kLay.art);
+     return art_from_ >= 0 || tiles_.track(shown_.track, side);
+ }
+ 
+ Rect NowPlaying::art_rect() const
+ {
+     Scope scope(Fit::Kept, "np");
+-    int side = std_px(tok::npArt), ax = px(tok::npArtX), ay = px(tok::npArtTop) + art_dy();
++    int side = std_px(kLay.art), ax = px(kLay.art_x), ay = px(kLay.art_top) + art_dy();
+     return {ax, ay, ax + side, ay + side};
+ }
+ 
+ int NowPlaying::art_row_y() const
+ {
+     Scope scope(Fit::Kept, "np");
+-    return held_view_.on && held_view_.land ? held_view_.rest.art_y : px(tok::npArtTop) + art_dy();
++    return held_view_.on && held_view_.land ? held_view_.rest.art_y : px(kLay.art_top) + art_dy();
+ }
+ 
+ const Image* NowPlaying::art_shown()
+ {
+     Scope scope(Fit::Kept, "np");
+-    int side = std_px(tok::npArt);
++    int side = std_px(kLay.art);
+     return tiles_.track(shown_.track, side);
+ }
+ 
+@@ -493,7 +493,7 @@ void NowPlaying::render_art(Canvas& c, int64_t now, int x, int y)
+ {
+     const Image* img = art_tile(now);
+     Scope scope(Fit::Kept, "np");
+-    int side = std_px(tok::npArt);
++    int side = std_px(kLay.art);
+     Rect r{x, y, x + side, y + side};
+     c.blend(r, tok::color_tile, 256);
+     if (img && art_a_ > 0)
+@@ -594,7 +594,7 @@ NowPlaying::PageKey NowPlaying::page_key(int64_t t) const
+         std::string v = s.artist + '\x1f' + s.album_title + '\x1f' + s.title;
+         for (int i = 0; i < next_lines(); i++)
+             v += '\x1f' + (i ? s.later[(size_t)i - 1] : s.next);
+-        return v + '\x1f' + std::to_string(px(tok::npTitleY)) + '\x1f' + s.from + '\x1f' +
++        return v + '\x1f' + std::to_string(px(kLay.title_y)) + '\x1f' + s.from + '\x1f' +
+                std::to_string(std::max(0, dr.drop)) + ',' + std::to_string(dr.lift) + ',' + std::to_string(dr.down) +
+                '\x1f' + (variant_ ? '1' : '0');
+     };
+@@ -630,7 +630,7 @@ NowPlaying::PageKey NowPlaying::page_key(int64_t t) const
+     k.look = mix(mix(h(tk), (hv ? hv->rest.mark_on : held ? held_mark_ : mark_shown()) ? 1 : 0),
+                  (uint64_t)title_glow_.key());
+     if (d)
+-        k.look = mix(k.look, (uint32_t)(hv ? hv->rest.art_y : px(tok::npArtTop) + art_dy()));
++        k.look = mix(k.look, (uint32_t)(hv ? hv->rest.art_y : px(kLay.art_top) + art_dy()));
+     k.look = mix(k.look, at(press_[kMarkPress].moving(t) || press_[kBackPress].moving(t) || title_glow_.moving(t) ||
+                             backdrop_fading(t)));
+     k.look = mix(mix(k.look, at(dim_moving(t))), bd_gen_);
+@@ -667,7 +667,7 @@ Rect NowPlaying::page_band(const PageKey& a, const PageKey& b) const
+         r = r.unite(status_rect());
+     if (a.art != b.art || a.slide != b.slide) {
+         Scope scope(Fit::Kept, "np");
+-        int ax = px(tok::npArtX), ay = art_row_y(), side = std_px(tok::npArt);
++        int ax = px(kLay.art_x), ay = art_row_y(), side = std_px(kLay.art);
+         r = r.unite(a.slide != b.slide ? Rect{0, ay, kPortraitW, ay + side} : Rect{ax, ay, ax + side, ay + side});
+     }
+     if (a.line != b.line)
+@@ -1620,8 +1620,8 @@ void NowPlaying::paint_ticks(Canvas& c, const Ticks& k, int oy)
+     }
+     TextStyle ts = time_role().style();
+     int a = alpha256(NowPlaying::kTimeRole.alpha);
+-    int base = px(tok::npProgressY + time_base()) + art_dy() + dy;
+-    int sx = to64(tok::npArtX);
++    int base = px(kLay.progress_y + time_base()) + art_dy() + dy;
++    int sx = to64(kLay.art_x);
+     {
+         Ink ink(c, InkRole::Sub, kPartTimeL);
+         draw_text(c, ts, k.left, sx, base, a, kScreen);
+@@ -1636,7 +1636,7 @@ int NowPlaying::rem_x64(const Ticks& k)
+ {
+     TextStyle ts = time_role().style();
+     int pair = fonts_.width64(ts, k.left.c_str()) + to64(tok::npTimePairGap) + fonts_.width64(ts, k.rem.c_str());
+-    fx right = k.wide || pair > to64(tok::npArt) ? tok::canvasW - tok::edge : tok::npArtX + tok::npArt;
++    fx right = k.wide || pair > to64(kLay.art) ? tok::canvasW - tok::edge : kLay.art_x + kLay.art;
+     return to64(right) - fonts_.width64(ts, k.rem.c_str());
+ }
+ 
+@@ -1650,7 +1650,7 @@ int NowPlaying::ticks_damage(const Ticks& a, const Ticks& b, Rect* out)
+     if (a.fill != b.fill)
+         out[n++] = Rect{bar.x0 + std::min(a.fill, b.fill), bar.y0, bar.x0 + std::max(a.fill, b.fill), bar.y1};
+     TextStyle ts = time_role().style();
+-    int base = px(tok::npProgressY + time_base()) + art_dy();
++    int base = px(kLay.progress_y + time_base()) + art_dy();
+     auto run = [&](const std::string& s0, int x0, const std::string& s1, int x1) {
+         if (s0 == s1 && x0 == x1)
+             return true;
+@@ -1665,7 +1665,7 @@ int NowPlaying::ticks_damage(const Ticks& a, const Ticks& b, Rect* out)
+             out[n++] = r;
+         return true;
+     };
+-    int x = to64(tok::npArtX);
++    int x = to64(kLay.art_x);
+     return run(a.left, x, b.left, x) && run(a.rem, rem_x64(a), b.rem, rem_x64(b)) ? n : -1;
+ }
+ 
+@@ -1673,9 +1673,9 @@ void NowPlaying::ticks_slots(const Ticks& k)
+ {
+     Scope scope(Fit::Kept, "np");
+     TextStyle ts = time_role().style();
+-    int base = px(tok::npProgressY + time_base()) + art_dy();
++    int base = px(kLay.progress_y + time_base()) + art_dy();
+     Rect r;
+-    if (fonts_.raster_box(ts, k.left.c_str(), to64(tok::npArtX), base, 0, r))
++    if (fonts_.raster_box(ts, k.left.c_str(), to64(kLay.art_x), base, 0, r))
+         ticks_slot_[0] = ticks_slot_[0].unite(r);
+     if (fonts_.raster_box(ts, k.rem.c_str(), rem_x64(k), base, 0, r))
+         ticks_slot_[1] = ticks_slot_[1].unite(r);
+@@ -1700,8 +1700,8 @@ bool NowPlaying::held_times(int64_t now, int64_t& pos, int64_t& dur) const
+ 
+ Rect NowPlaying::bar_rect() const
+ {
+-    int x0 = px(tok::npArtX), y0 = px(tok::npArtTop) + art_dy() + std_px(tok::npArt) + px(tok::npBarGap);
+-    return {x0, y0, x0 + std_px(tok::npArt), y0 + px(tok::npBarHeight)};
++    int x0 = px(kLay.art_x), y0 = px(kLay.art_top) + art_dy() + std_px(kLay.art) + px(kLay.bar_gap);
++    return {x0, y0, x0 + std_px(kLay.art), y0 + px(tok::npBarHeight)};
+ }
+ 
+ void NowPlaying::ring_states(bool* on, const char** names, bool* text) const
+@@ -1929,7 +1929,7 @@ void NowPlaying::render(Canvas& c, int64_t now, bool hide_focus, bool backdrop,
+     c.set_clip(band);
+     if (InkRecs* r = c.recs())
+         r->clear(c.clip());
+-    int side = std_px(tok::npArt), ax = px(tok::npArtX), ay = art_row_y();
++    int side = std_px(kLay.art), ax = px(kLay.art_x), ay = art_row_y();
+     const Image* phone_art =
+         phone_shown() && art_ && art_->matches(phone_->address, shown_.img) && art_->np.w == side ? &art_->np : nullptr;
+     bool art_cover =
+@@ -1974,12 +1974,12 @@ void NowPlaying::render(Canvas& c, int64_t now, bool hide_focus, bool backdrop,
+     }
+     {
+         Ink ink(c, InkRole::Plane, kPartArtist);
+-        draw_text(c, artist_role().style(), t.artist, to64(tok::npTextX), px(tok::npArtistY) + drop + top_dy,
++        draw_text(c, artist_role().style(), t.artist, to64(kLay.text_x), px(kLay.artist_y) + drop + top_dy,
+                   alpha256(artist_role().alpha) * parts.top >> 8, text_clip);
+     }
+     {
+         Ink ink(c, InkRole::Plane, kPartAlbum);
+-        draw_text(c, album_role().style(), t.album_title, to64(tok::npTextX), px(tok::npAlbumY) + down + top_dy,
++        draw_text(c, album_role().style(), t.album_title, to64(kLay.text_x), px(kLay.album_y) + down + top_dy,
+                   alpha256(album_role().alpha) * parts.top >> 8, text_clip);
+     }
+     if ((art_hole_ || art_skip_) && art_cover)
+@@ -2029,15 +2029,15 @@ void NowPlaying::render(Canvas& c, int64_t now, bool hide_focus, bool backdrop,
+     {
+         Ink ink(c, InkRole::Plane, kPartTitle);
+         if (title_glow_.key() >= 0) {
+-            std::vector<GlowText> gt{{ts, t.title, to64(tok::npTextX), px(tok::npTitleY)}};
++            std::vector<GlowText> gt{{ts, t.title, to64(kLay.text_x), px(kLay.title_y)}};
+             if (!title_glow_.draw(c, fonts_, gt, gt.size(), text_clip, {}, now))
+                 mark(kSiteGlowDraw);
+         }
+-        draw_text(c, ts, t.title, to64(tok::npTextX), px(tok::npTitleY),
++        draw_text(c, ts, t.title, to64(kLay.text_x), px(kLay.title_y),
+                   alpha256(title_role().alpha) * parts.title >> 8, text_clip);
+     }
+     const Role& nr = next_role(variant_);
+-    int next_x64 = to64(tok::npTextX + tok::npNextIndent), next_a = alpha256(nr.alpha) * parts.title >> 8;
++    int next_x64 = to64(kLay.next_x), next_a = alpha256(nr.alpha) * parts.title >> 8;
+     {
+         Ink ink(c, InkRole::Sub, kPartNext);
+         for (int i = 0; i < next_lines(); i++)
+@@ -2065,10 +2065,10 @@ void NowPlaying::wake_bands(Rect* out) const
+         artist_drop(shown_, nullptr, &down);
+     int e[kWakeBands + 1] = {0,
+                              px(tok::npBackRingY + tok::npBackRing),
+-                             px(tok::npArtTop) + art + down,
++                             px(kLay.art_top) + art + down,
+                              bar_rect().y1,
+-                             px((tok::npProgressY + tok::npTimeBaseline + kTitleTop) / 2) + art / 2,
+-                             px(tok::npTitleY + tok::npNextDrop / 3),
++                             px((kLay.progress_y + kLay.time_y + kTitleTop) / 2) + art / 2,
++                             px(kLay.title_y + tok::npNextDrop / 3),
+                              px(ring_y() - tok::npRing / 2 - tok::npRingStroke),
+                              kPortraitH};
+     for (int i = 1; i <= kWakeBands; i++)
+@@ -2080,7 +2080,7 @@ void NowPlaying::wake_bands(Rect* out) const
+ bool NowPlaying::cover_shown() const
+ {
+     return !variant_ ||
+-           (art_ && phone_ && art_->matches(phone_->address, shown_.img) && art_->np.w == std_px(tok::npArt));
++           (art_ && phone_ && art_->matches(phone_->address, shown_.img) && art_->np.w == std_px(kLay.art));
+ }
+ 
+ int NowPlaying::artist_drop(const Shown& t, int* lift, int* down, int* art) const
+@@ -2114,7 +2114,7 @@ int NowPlaying::drop_of(const Shown& t, int& lift, int& down, int& art) const
+     if (lyrics_shown())
+         return 0;
+     Rect clip{px(kLay.text_x), 0, px(kLay.text_right), kPortraitH};
+-    int x64 = to64(tok::npTextX), base = px(tok::npArtistY), clear = fx_round(tok::markClearPx), drop = 0, got = 0;
++    int x64 = to64(kLay.text_x), base = px(kLay.artist_y), clear = fx_round(tok::markClearPx), drop = 0, got = 0;
+     GlyphRun from;
+     if (!t.from.empty()) {
+         int ft = 0, fb = 0;
+@@ -2131,11 +2131,11 @@ int NowPlaying::drop_of(const Shown& t, int& lift, int& down, int& art) const
+     if (drop > 0) {
+         int gap = drop + clear;
+         if (!fonts_.ink_gap(fonts_.run(artist_role().style(), t.artist, Dir::Auto), x64, base, lr, x64,
+-                            px(tok::npAlbumY), clip.x0, clip.x1, gap))
++                            px(kLay.album_y), clip.x0, clip.x1, gap))
+             return -1;
+         got = std::max(0, gap - clear);
+     }
+-    int side = std_px(tok::npArt), ax = px(tok::npArtX), ay = px(tok::npArtTop), lt = 0, lb = 0, up = 0, dy = 0;
++    int side = std_px(kLay.art), ax = px(kLay.art_x), ay = px(kLay.art_top), lt = 0, lb = 0, up = 0, dy = 0;
+     int under = cover_shown() ? ay : ay + side / 2 - px(tok::npBtGlyph) / 2;
+     if (!fonts_.ink_rows(lr, x64, ax, ax + side, lt, lb))
+         return -1;
+@@ -2150,15 +2150,15 @@ int NowPlaying::drop_of(const Shown& t, int& lift, int& down, int& art) const
+         if (!fonts_.ink_rows(from, to64(kLay.text_x), rx0, rx1, rt, rb))
+             return -1;
+         up = std::clamp(px(kLay.from_y) + rt - ring - clear, 0, drop - got);
+-        dy = std::clamp(under - px(tok::npAlbumY) - lb - clear, 0, drop - got - up);
++        dy = std::clamp(under - px(kLay.album_y) - lb - clear, 0, drop - got - up);
+     }
+-    int low = px(tok::npAlbumY) + lb + dy, rest = drop - got - up - dy, mv = 0;
++    int low = px(kLay.album_y) + lb + dy, rest = drop - got - up - dy, mv = 0;
+     if (low + rest + clear > under) {
+         int tt = 0, tb = 0, ht = 0, hb = 0;
+         if (!fonts_.ink_rows(fonts_.run(title_role().style(), t.title, Dir::Auto), tt, tb) ||
+             !fonts_.ho_band(time_role().style(), ht, hb))
+             return -1;
+-        int room = px(tok::npTitleY) + tt - px(tok::npProgressY + time_base()) - hb - clear;
++        int room = px(kLay.title_y) + tt - px(kLay.progress_y + time_base()) - hb - clear;
+         mv = std::max(0, std::min(low + rest + clear - under, room));
+         dy += std::clamp(under + mv - clear - low, 0, rest);
+     }
+@@ -2216,26 +2216,26 @@ void NowPlaying::part_rects(Rect* out) const
+     Scope scope(Fit::Kept, "np");
+     int ap = artist_role().style().px, lp = album_role().style().px;
+     int lift = 0, down = 0, art = art_dy(), drop = std::max(0, artist_drop(shown_, &lift, &down));
+-    int top = px(tok::npArtistY) - fonts_.ascent(ap);
++    int top = px(kLay.artist_y) - fonts_.ascent(ap);
+     if (variant_ || (!shown_.from.empty() && !lyrics_shown()))
+-        top = std::min(top, px(tok::npFromBaseline) - lift - fonts_.ascent(from_role().style().px));
+-    int mid = (px(tok::npArtistY) + drop + fonts_.descent(ap) + px(tok::npAlbumY) + down - fonts_.ascent(lp) + 1) / 2;
++        top = std::min(top, px(kLay.from_y) - lift - fonts_.ascent(from_role().style().px));
++    int mid = (px(kLay.artist_y) + drop + fonts_.descent(ap) + px(kLay.album_y) + down - fonts_.ascent(lp) + 1) / 2;
+     Rect bar = bar_rect();
+     int e[] = {0,
+                top,
+                mid,
+-               px(tok::npArtTop) + art + (cover_shown() ? 0 : down),
++               px(kLay.art_top) + art + (cover_shown() ? 0 : down),
+                bar.y0,
+                bar.y1,
+-               px((tok::npProgressY + time_base() + kTitleTop) / 2) + art / 2,
+-               px(tok::npTitleY + tok::npNextDrop / 3),
++               px((kLay.progress_y + time_base() + kTitleTop) / 2) + art / 2,
++               px(kLay.title_y + tok::npNextDrop / 3),
+                px(ring_y() - tok::npRing / 2 - tok::npRingStroke),
+                kPortraitH};
+     constexpr int n = (int)(sizeof e / sizeof e[0]);
+     for (int i = 1; i < n; i++)
+         e[i] = std::min(std::max(e[i], e[i - 1]), kPortraitH);
+     auto row = [&](int i) { return Rect{0, e[i], kPortraitW, e[i + 1]}; };
+-    int tx = px(tok::npArtX) + std_px(tok::npArt) / 2, rx = px((kRingX[0] + kRingX[1]) / 2);
++    int tx = px(kLay.art_x) + std_px(kLay.art) / 2, rx = px((kRingX[0] + kRingX[1]) / 2);
+     for (int i = 0; i < kParts; i++)
+         out[i] = {};
+     int st = px(tok::npStatusTop), sh = px(tok::npStatusHeight), tp = text_px(tok::npStatusText);
+@@ -2401,7 +2401,7 @@ Rect NowPlaying::update(Canvas& c, int64_t now)
+     seek_dirty_ = false;
+     TextStyle ts = time_role().style();
+     Rect band{0, bar_rect().y0, kPortraitW,
+-              px(tok::npProgressY + time_base()) + art_dy() + fonts_.descent(ts.px) + 1};
++              px(kLay.progress_y + time_base()) + art_dy() + fonts_.descent(ts.px) + 1};
+     c.set_clip(band);
+     paint_backdrop(c, bd_drawn_, band);
+     draw_times(c, now);
+@@ -3141,7 +3141,7 @@ NowPlaying::Act NowPlaying::event(const Event& in, int64_t now)
+             title_glow_.down(0, now);
+             mark(kSiteEventGlow);
+         }
+-        if (e.x >= tok::npTextX && e.x < tok::canvasW - tok::edge && e.y >= kTitleTop && e.y < title_bottom() &&
++        if (e.x >= kLay.text_x && e.x < tok::canvasW - tok::edge && e.y >= kTitleTop && e.y < title_bottom() &&
+             !title_focus_) {
+             title_focus_ = true;
+             mark(kSiteEventFocus);
+@@ -3329,13 +3329,13 @@ Rect NowPlaying::text_ink_box() const
+         int lift = 0, down = 0, drop = std::max(0, artist_drop(s, &lift, &down));
+         if (!s.from.empty())
+             line(from_role(), px(kLay.from_y) - lift);
+-        line(artist_role(), px(tok::npArtistY) + drop);
+-        line(album_role(), px(tok::npAlbumY) + down);
++        line(artist_role(), px(kLay.artist_y) + drop);
++        line(album_role(), px(kLay.album_y) + down);
+     };
+     text(shown_);
+     if (text_held_)
+         text(held_);
+-    line(title_role(), px(tok::npTitleY));
++    line(title_role(), px(kLay.title_y));
+     for (int i = 0; i < next_lines(); i++)
+         line(next_role(variant_), px(next_base(i)));
+     y0 = std::clamp(y0, 0, kPortraitH);
+@@ -3351,7 +3351,7 @@ Rect NowPlaying::glow_box() const
+ 
+ Rect NowPlaying::glow_ink_box() const
+ {
+-    int p = title_role().style().px, base = px(tok::npTitleY);
++    int p = title_role().style().px, base = px(kLay.title_y);
+     int y0 = std::clamp(base - fonts_.ink_ascent(p) - kGlowPad, 0, kPortraitH);
+     return Rect{0, y0, kPortraitW, std::min(kPortraitH, base + fonts_.ink_descent(p) + kGlowPad)};
+ }
+@@ -3423,7 +3423,7 @@ Rect NowPlaying::ticks_rect() const
+ {
+     Scope scope(Fit::Kept, "np");
+     TextStyle ts = time_role().style();
+-    int base = px(tok::npProgressY + time_base()) + art_dy();
++    int base = px(kLay.progress_y + time_base()) + art_dy();
+     Rect bar = bar_rect();
+     return {0, std::min(bar.y0, base - fonts_.ascent(ts.px) - 1), kPortraitW,
+             std::max(bar.y1, base + fonts_.descent(ts.px) + 1)};
+@@ -3451,7 +3451,7 @@ std::string NowPlaying::text_key() const
+     std::string k = held_.artist + '\x1f' + held_.album_title + '\x1f' + held_.title;
+     for (int i = 0; i < next_lines(); i++)
+         k += '\x1f' + (i ? held_.later[(size_t)i - 1] : held_.next);
+-    return k + '\x1f' + std::to_string(px(tok::npTitleY)) + '\x1f' + held_.from + '\x1f' + drop_key(held_) + '\x1f' +
++    return k + '\x1f' + std::to_string(px(kLay.title_y)) + '\x1f' + held_.from + '\x1f' + drop_key(held_) + '\x1f' +
+            (variant_ ? '1' : '0');
+ }
+ 
+@@ -3476,7 +3476,7 @@ void NowPlaying::status_step(int64_t now, bool first)
+ void NowPlaying::covers(int64_t now)
+ {
+     Scope scope(Fit::Kept, "np");
+-    int side = std_px(tok::npArt), ax = px(tok::npArtX), w = px(tok::canvasW);
++    int side = std_px(kLay.art), ax = px(kLay.art_x), w = px(tok::canvasW);
+     bool sliding = drag_.live || drag_.d != 0 || slide_busy();
+     struct Want {
+         uint32_t track;
+@@ -4020,7 +4020,7 @@ std::string NowPlaying::shown_key() const
+     std::string k = shown_.artist + '\x1f' + shown_.album_title + '\x1f' + shown_.title;
+     for (int i = 0; i < next_lines(); i++)
+         k += '\x1f' + (i ? shown_.later[(size_t)i - 1] : shown_.next);
+-    return k + '\x1f' + std::to_string(px(tok::npTitleY)) + '\x1f' + shown_.from + '\x1f' + drop_key(shown_) + '\x1f' +
++    return k + '\x1f' + std::to_string(px(kLay.title_y)) + '\x1f' + shown_.from + '\x1f' + drop_key(shown_) + '\x1f' +
+            (variant_ ? '1' : '0');
+ }
+ 
+@@ -4144,7 +4144,7 @@ void NowPlaying::ops(Frame& f, OpsMode m, uint16_t first, int alpha, bool glow)
+         id++;
+         return nullptr;
+     };
+-    Rect cols{px(tok::npTextX), 0, px(tok::npTextRight), kPortraitH};
++    Rect cols{px(kLay.text_x), 0, px(kLay.text_right), kPortraitH};
+     Rect tb = (kept_.text >= 0 ? kept_.box : text_box()).intersect(cols);
+     Rect text_up = Rect{0, 0, kPortraitW, ar.y1}.intersect(tb),
+          text_down = Rect{0, ar.y1, kPortraitW, kPortraitH}.intersect(tb);
+@@ -4419,8 +4419,8 @@ Painted NowPlaying::np_content(uint16_t id, uint32_t v, Canvas& c, int ox, int o
+     parts_.content = parts_.back = parts_.rings = parts_.status = parts_.title = parts_.top = std::clamp(a, 0, 256);
+     MarkKeep was = hold_marks();
+     uint32_t owe = fonts_.owed_epoch(), misses = fonts_.fallback_misses(), deferred = fonts_.deferrals();
+-    int side = std_px(tok::npArt), ax = px(tok::npArtX);
+-    Rect text_clip{px(tok::npTextX), oy, px(tok::npTextRight), kPortraitH + oy};
++    int side = std_px(kLay.art), ax = px(kLay.art_x);
++    Rect text_clip{px(kLay.text_x), oy, px(kLay.text_right), kPortraitH + oy};
+     switch (id) {
+     case kTailNpTicks:
+         paint_ticks(c, h ? h->ticks : ticks_, -oy);
+@@ -4457,7 +4457,7 @@ Painted NowPlaying::np_content(uint16_t id, uint32_t v, Canvas& c, int ox, int o
+     }
+     case kNpGlow: {
+         const Shown& t = h ? h->shown : kept_.text >= 0 ? kept_.shown : text_held_ ? held_ : shown_;
+-        std::vector<GlowText> gt{{title_role().style(), t.title, to64(tok::npTextX), px(tok::npTitleY) + oy}};
++        std::vector<GlowText> gt{{title_role().style(), t.title, to64(kLay.text_x), px(kLay.title_y) + oy}};
+         if (!title_glow_.draw(c, fonts_, gt, gt.size(), text_clip, {}, h ? h->at : rest_at_, parts_.content))
+             mark(kSiteContentGlow);
+         break;
+@@ -4478,13 +4478,13 @@ Painted NowPlaying::np_content(uint16_t id, uint32_t v, Canvas& c, int ox, int o
+         if (!t.from.empty())
+             line(from_role().style(), t.from, to64(kLay.text_x), px(kLay.from_y) - lift + oy,
+                  alpha256(from_role().alpha));
+-        line(artist_role().style(), t.artist, to64(tok::npTextX), px(tok::npArtistY) + drop + oy,
++        line(artist_role().style(), t.artist, to64(kLay.text_x), px(kLay.artist_y) + drop + oy,
+              alpha256(artist_role().alpha));
+-        line(album_role().style(), t.album_title, to64(tok::npTextX), px(tok::npAlbumY) + down + oy,
++        line(album_role().style(), t.album_title, to64(kLay.text_x), px(kLay.album_y) + down + oy,
+              alpha256(album_role().alpha));
+-        line(title_role().style(), t.title, to64(tok::npTextX), px(tok::npTitleY) + oy, alpha256(title_role().alpha));
++        line(title_role().style(), t.title, to64(kLay.text_x), px(kLay.title_y) + oy, alpha256(title_role().alpha));
+         const Role& nr = next_role(h ? h->variant : variant_);
+-        int next_x64 = to64(tok::npTextX + tok::npNextIndent), next_a = alpha256(nr.alpha);
++        int next_x64 = to64(kLay.next_x), next_a = alpha256(nr.alpha);
+         for (int i = 0; i < next_lines(); i++)
+             line(nr.style(), i ? t.later[(size_t)i - 1] : t.next, next_x64, px(next_base(i)) + oy, next_a);
+         break;
+diff --git a/player/ui/rows.cpp b/player/ui/rows.cpp
+index 7639c961..873d8898 100644
+--- a/player/ui/rows.cpp
++++ b/player/ui/rows.cpp
+@@ -923,7 +923,7 @@ bool draw_list_row(Canvas& c, Fonts& f, GlyphCache* g, const Row& r, int top, fx
+         c.set_clip(keep);
+     }
+     if (!r.number.empty())
+-        ok = draw_clipped(c, f, count_role().style(), r.number, to64(tok::hubEdge), base, alpha256(count_role().alpha),
++        ok = draw_clipped(c, f, count_role().style(), r.number, to64(tok::hubEdge) + left * 64, base, alpha256(count_role().alpha),
+                           band, {}, kWhite) && ok;
+     int primary_right = right;
+     if (!r.trailing.empty()) {
+diff --git a/player/ui/tokens-rpi.h b/player/ui/tokens-rpi.h
+index 5ad13742..9916cbbb 100644
+--- a/player/ui/tokens-rpi.h
++++ b/player/ui/tokens-rpi.h
+@@ -906,16 +906,16 @@ inline constexpr Token kTokens[] = {
+     {"tileGlow", "6", "u", 393216},
+     {"tileGlowAlpha", "0.9", "alpha", 58982},
+     {"vol.discAlpha", "0.47", "ratio", 30802},
+-    {"vol.number", "76", "u", 4980736},
++    {"vol.number", "110", "u", 7208960},
+     {"vol.label", "9.0", "u", 589824},
+-    {"vol.labelY", "271.2", "u", 17773363},
++    {"vol.labelY", "280", "u", 18350080},
+     {"vol.exit", "12.4", "u", 812646},
+-    {"vol.plusY", "56.5", "u", 3702784},
++    {"vol.plusY", "44", "u", 2883584},
+     {"vol.numberY", "64.6", "u", 4233626},
+     {"vol.numberX", "11.9", "u", 779878},
+     {"vol.numberClear", "3.5", "u", 229376},
+     {"vol.ringY", "159.4", "u", 10446438},
+-    {"vol.minusY", "263.6", "u", 17275290},
++    {"vol.minusY", "272", "u", 17825792},
+     {"vol.slideStride", "51.6129", "u", 3382503},
+     {"vol.tilt", "14", "deg", 917504},
+     {"vol.tiltReach", "88", "u", 5767168},
+@@ -2142,40 +2142,40 @@ inline constexpr Token kTokens[] = {
+     {"backdrop.coverSigma", "6", "u", 393216},
+     {"backdrop.coverGrid", "0.25", "ratio", 16384},
+     {"npTimePairGap", "2", "u", 131072},
+-    {"homeMenuXLand", "240", "u", 15728640},
++    {"homeMenuXLand", "340", "u", 22282240},
+     {"homePitchLand", "48", "u", 3145728},
+     {"homeFirstBaselineLand", "48", "u", 3145728},
+     {"qpEdgeLand", "60", "u", 3932160},
+     {"qpTileLand", "77", "u", 5046272},
+-    {"qpWLand", "216", "u", 14155776},
++    {"qpWLand", "300", "u", 19660800},
+     {"gridXLand", "20", "u", 1310720},
+     {"gridTileLand", "60", "u", 3932160},
+-    {"gridGapLand", "12", "u", 786432},
+-    {"gridColsLand", "6", "count", 393216},
++    {"gridGapLand", "11", "u", 720896},
++    {"gridColsLand", "8", "count", 524288},
+     {"tileCellHLand", "84", "u", 5505024},
+-    {"jumpColsLand", "9", "count", 589824},
++    {"jumpColsLand", "11", "count", 720896},
+     {"jumpGapLand", "8", "u", 524288},
+     {"jumpLeftLand", "16", "u", 1048576},
+     {"jumpPitchLand", "50.66667", "u", 3320491},
+     {"jumpTopLand", "57.33333", "u", 3757397},
+-    {"detailNameWLand", "180", "u", 11796480},
++    {"detailNameWLand", "236", "u", 15466496},
+     {"detailRingTopLand", "150", "u", 9830400},
+-    {"detailListXLand", "196", "u", 12845056},
+-    {"detailLabelXLand", "216", "u", 14155776},
++    {"detailListXLand", "252", "u", 16515072},
++    {"detailLabelXLand", "272", "u", 17825792},
+     {"detailLabelBaselineLand", "103.6", "u", 6789530},
+     {"detailRowsTopLand", "115.6", "u", 7575962},
+     {"albumArtTopLand", "98", "u", 6422528},
+-    {"albumTextXLand", "216", "u", 14155776},
++    {"albumTextXLand", "272", "u", 17825792},
+     {"albumArtistBaselineLand", "60", "u", 3932160},
+     {"albumTitleBaselineLand", "84", "u", 5505024},
+-    {"albumRowsXLand", "196", "u", 12845056},
+-    {"albumRowsTopLand", "98", "u", 6422528},
+-    {"npArtLand", "168", "u", 11010048},
+-    {"npArtXLand", "16", "u", 1048576},
++    {"albumRowsXLand", "252", "u", 16515072},
++    {"albumRowsTopLand", "118", "u", 7733248},
++    {"npArtLand", "252", "u", 16515072},
++    {"npArtXLand", "24", "u", 1572864},
+     {"npArtTopLand", "72", "u", 4718592},
+-    {"npProgressYLand", "248", "u", 16252928},
++    {"npProgressYLand", "330", "u", 21626880},
+     {"npTimeBaselineLand", "14", "u", 917504},
+-    {"npTextXLand", "216", "u", 14155776},
++    {"npTextXLand", "308", "u", 20185088},
+     {"npArtistYLand", "60", "u", 3932160},
+     {"npAlbumYLand", "84", "u", 5505024},
+     {"npTitleYLand", "116", "u", 7602176},
+@@ -2183,19 +2183,19 @@ inline constexpr Token kTokens[] = {
+     {"npNextIndentLand", "40", "u", 2621440},
+     {"npNextLinePitchLand", "18", "u", 1179648},
+     {"npNextCountLand", "3", "count", 196608},
+-    {"npRingYLand", "320", "u", 20971520},
+-    {"npRingCx0Land", "248.24", "u", 16268657},
+-    {"npRingCx1Land", "340", "u", 22282240},
+-    {"npRingCx2Land", "431.76", "u", 28295823},
++    {"npRingYLand", "262", "u", 17170432},
++    {"npRingCx0Land", "324", "u", 21233664},
++    {"npRingCx1Land", "380", "u", 24903680},
++    {"npRingCx2Land", "436", "u", 28573696},
+     {"npLyricTopLand", "60", "u", 3932160},
+-    {"npLyricBottomLand", "176", "u", 11534336},
++    {"npLyricBottomLand", "240", "u", 15728640},
+     {"vol.ringYLand", "162", "u", 10616832},
+     {"vol.minusYLand", "279", "u", 18284544},
+     {"homeWatermarkBaselineLand", "344", "u", 22544384},
+     {"npFromBaselineLand", "39", "u", 2555904},
+-    {"npSeekBandX0Land", "8", "u", 524288},
+-    {"npSeekBandX1Land", "192", "u", 12582912},
+-    {"npSeekBandBottomLand", "267.8", "u", 17550541},
++    {"npSeekBandX0Land", "16", "u", 1048576},
++    {"npSeekBandX1Land", "284", "u", 18612224},
++    {"npSeekBandBottomLand", "350", "u", 22937600},
+ };
+ inline constexpr int kTokenCount = 2185;
+ 
+diff --git a/player/ui/tokens-rpi.txt b/player/ui/tokens-rpi.txt
+index 10b7f47e..cdab0bd0 100644
+--- a/player/ui/tokens-rpi.txt
++++ b/player/ui/tokens-rpi.txt
+@@ -893,16 +893,16 @@ tileGlowDilate 5 u
+ tileGlow 6 u
+ tileGlowAlpha 0.9 alpha
+ vol.discAlpha 0.47 ratio
+-vol.number 76 u
++vol.number 110 u
+ vol.label 9.0 u
+-vol.labelY 271.2 u
++vol.labelY 280 u
+ vol.exit 12.4 u
+-vol.plusY 56.5 u
++vol.plusY 44 u
+ vol.numberY 64.6 u
+ vol.numberX 11.9 u
+ vol.numberClear 3.5 u
+ vol.ringY 159.4 u
+-vol.minusY 263.6 u
++vol.minusY 272 u
+ vol.slideStride 51.6129 u
+ vol.tilt 14 deg
+ vol.tiltReach 88 u
+@@ -2129,40 +2129,40 @@ adjustNumberDrop 0.35 ratio
+ backdrop.coverSigma 6 u
+ backdrop.coverGrid 0.25 ratio
+ npTimePairGap 2 u
+-homeMenuXLand 240 u
++homeMenuXLand 340 u
+ homePitchLand 48 u
+ homeFirstBaselineLand 48 u
+ qpEdgeLand 60 u
+ qpTileLand 77 u
+-qpWLand 216 u
++qpWLand 300 u
+ gridXLand 20 u
+ gridTileLand 60 u
+-gridGapLand 12 u
+-gridColsLand 6 count
++gridGapLand 11 u
++gridColsLand 8 count
+ tileCellHLand 84 u
+-jumpColsLand 9 count
++jumpColsLand 11 count
+ jumpGapLand 8 u
+ jumpLeftLand 16 u
+ jumpPitchLand 50.66667 u
+ jumpTopLand 57.33333 u
+-detailNameWLand 180 u
++detailNameWLand 236 u
+ detailRingTopLand 150 u
+-detailListXLand 196 u
+-detailLabelXLand 216 u
++detailListXLand 252 u
++detailLabelXLand 272 u
+ detailLabelBaselineLand 103.6 u
+ detailRowsTopLand 115.6 u
+ albumArtTopLand 98 u
+-albumTextXLand 216 u
++albumTextXLand 272 u
+ albumArtistBaselineLand 60 u
+ albumTitleBaselineLand 84 u
+-albumRowsXLand 196 u
+-albumRowsTopLand 98 u
+-npArtLand 168 u
+-npArtXLand 16 u
++albumRowsXLand 252 u
++albumRowsTopLand 118 u
++npArtLand 252 u
++npArtXLand 24 u
+ npArtTopLand 72 u
+-npProgressYLand 248 u
++npProgressYLand 330 u
+ npTimeBaselineLand 14 u
+-npTextXLand 216 u
++npTextXLand 308 u
+ npArtistYLand 60 u
+ npAlbumYLand 84 u
+ npTitleYLand 116 u
+@@ -2170,16 +2170,16 @@ npNextBaselineLand 140 u
+ npNextIndentLand 40 u
+ npNextLinePitchLand 18 u
+ npNextCountLand 3 count
+-npRingYLand 320 u
+-npRingCx0Land 248.24 u
+-npRingCx1Land 340 u
+-npRingCx2Land 431.76 u
++npRingYLand 262 u
++npRingCx0Land 324 u
++npRingCx1Land 380 u
++npRingCx2Land 436 u
+ npLyricTopLand 60 u
+-npLyricBottomLand 176 u
++npLyricBottomLand 240 u
+ vol.ringYLand 162 u
+ vol.minusYLand 279 u
+ homeWatermarkBaselineLand 344 u
+ npFromBaselineLand 39 u
+-npSeekBandX0Land 8 u
+-npSeekBandX1Land 192 u
+-npSeekBandBottomLand 267.8 u
++npSeekBandX0Land 16 u
++npSeekBandX1Land 284 u
++npSeekBandBottomLand 350 u
+-- 
+2.43.0
+

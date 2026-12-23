@@ -2,6 +2,61 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## landscape-6 (2026-12-23, `landscape` branch only)
+
+### Fixed
+- Home: the play-all button is drawn next to "music", where it responds to touch (it was drawn over the quickplay pins).
+- Home: the quickplay pins use their full landscape width instead of being cut off mid-tile.
+
+### Changed
+- Home: the menu sits centred on the right side of the screen.
+
+### Security
+- No new packages and no new inputs or network paths.
+
+## landscape-5 (2026-12-23, `landscape` branch only)
+
+### Fixed
+- Queue: a long queue no longer scrolls blank. The two-column queue now skips the cached list layer used for smooth scrolling (it could not hold two rows per line) and redraws the screen as it scrolls.
+- Queue: pages line up at the end of a long queue too (the last page started with a half-cut row).
+
+### Security
+- No new packages and no new inputs or network paths.
+
+## landscape-4 (2026-12-23, `landscape` branch only)
+
+### Fixed
+- Artist page: play, add and shuffle now work (the taps went to the album list beside them). The album page's buttons got the same fix.
+- Album page: the whole big "album" word goes back, not just its left part.
+- Queue: the slowdowns, missing rows and blank screens when scrolling a very long queue (such as the whole library shuffled). Two columns need about twice as much text drawn, so the text caches are now 24 MB and 6 MB (were 9 and 2.25).
+
+### Changed
+- Queue pages: each screenful reads down the left column and carries on down the right; scrolling settles on the next screenful, so a moved song stays next to its neighbours.
+- A knob or keyboard's next/previous key slides the art over on now playing as a swipe does, and opens the controls overlay with the new song on other screens.
+
+### Security
+- No new packages and no new inputs or network paths. The player may use about 64 MB more memory (text cache and the art cache raised in landscape-1).
+
+## landscape-3 (2026-12-22, `landscape` branch only)
+
+### Changed
+- Landscape stage 2, so screens no longer bunch up on the left of the 1024×600 panel:
+  - Now playing: large art on the left with the progress bar under it; song details, next songs and the shuffle/repeat/heart rings on the right.
+  - Controls overlay (option A): volume number and song on the left, the +/previous/pause/next/− controls in the right half.
+  - Queue in two columns. Tap plays the song; hold opens the same menu.
+  - Artist and album pages in two columns: art and rings on the left, albums or tracks on the right.
+  - Album grid 8 across.
+- README screenshots updated.
+
+### Security
+- No new packages and no new inputs or network paths; layout changes only.
+
+## landscape-2 (2026-12-22, `landscape` branch only)
+
+### Changed
+- The web panel's "get the latest release" now fetches this branch's landscape package instead of main's portrait one, which would have replaced the fork. Installing swaps the stock main link for the landscape one; a link set by hand is left alone. LANDSCAPE.md says how to point it back.
+- README screenshots show the landscape build at 1024×600.
+
 ## landscape-1 (2026-12-22, `landscape` branch only)
 
 ### Added

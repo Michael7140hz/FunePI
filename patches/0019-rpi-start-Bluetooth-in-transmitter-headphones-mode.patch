@@ -1,7 +1,7 @@
 From 12ae9c8ac8c7cbc9a3c610df32e89fb0b769054a Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 11:46:27 -0600
-Subject: [PATCH 19/32] rpi: start Bluetooth in transmitter (headphones) mode
+Subject: [PATCH 19/38] rpi: start Bluetooth in transmitter (headphones) mode
 
 The device default role is receiver (the player as a speaker for a phone). On FunePI a
 connected headset then stays silent, so each start sets the headphones role; the
