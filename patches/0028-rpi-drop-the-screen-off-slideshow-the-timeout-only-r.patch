@@ -1,7 +1,7 @@
 From 7cc7967e4bde48356590036e092c8fecda26afa5 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 20:18:19 -0600
-Subject: [PATCH 28/47] rpi: drop the screen-off slideshow; the timeout only
+Subject: [PATCH 28/50] rpi: drop the screen-off slideshow; the timeout only
  runs when nothing plays
 
 The slideshow (an image viewer over the player) caused more trouble than it

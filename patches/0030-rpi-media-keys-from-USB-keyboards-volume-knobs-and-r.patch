@@ -1,7 +1,7 @@
 From 725a6be72ddf94a2a2af846ec723a51201555acf Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 15:10:40 -0600
-Subject: [PATCH 30/47] rpi: media keys from USB keyboards, volume knobs and
+Subject: [PATCH 30/50] rpi: media keys from USB keyboards, volume knobs and
  remotes
 
 The hosted presenter could read a Wayland keyboard but nothing turned it on or

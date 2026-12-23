@@ -2,6 +2,17 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## landscape-15 (2026-12-23, `landscape` branch only)
+
+### Added
+- **Maintainer guide** (`docs/MAINTAINERS.md`, also `build/rpi/MAINTAINERS.md` in the source), with a section on the landscape layouts: the 540-unit threshold, the `*Land` tokens, the paged two-column queue, the settings side picker and the list-layer rules.
+- **Software bill of materials** (`docs/SBOM.md` and `docs/sbom.spdx.json`, SPDX 2.3) with a CVE review of every component.
+- **Code comments** throughout the web panel, Bluetooth helper, systemd units and FunePI's player changes, including the landscape layouts.
+
+### Security
+- CVE review (December 2026): no known exploitable open CVE in the shipped build. Install OS updates to get Samba's December 2026 fixes (trixie 2:4.22.11+dfsg-0+deb13u3). Watch list and details in `docs/SBOM.md`.
+- No code behaviour changed; the package no longer carries a stray compiled-Python cache file.
+
 ## landscape-14 (2026-12-23, `landscape` branch only)
 
 ### Changed

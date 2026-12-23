@@ -1,7 +1,7 @@
 From b102669eac7b06abb8082e5bffcb035c2dac1dd1 Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@localhost>
 Date: Tue, 22 Dec 2026 22:18:15 -0600
-Subject: [PATCH 34/47] rpi landscape: use the landscape layout in now playing,
+Subject: [PATCH 34/50] rpi landscape: use the landscape layout in now playing,
  artist and album pages; two-column queue; volume controls in the right half
 
 ---

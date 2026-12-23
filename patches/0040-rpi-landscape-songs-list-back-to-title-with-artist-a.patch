@@ -1,7 +1,7 @@
 From bf1dcb14a1da4efec7f9d24be6cdc46ee96ad283 Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@localhost>
 Date: Wed, 23 Dec 2026 12:32:32 -0600
-Subject: [PATCH 40/47] rpi landscape: songs list back to title with artist and
+Subject: [PATCH 40/50] rpi landscape: songs list back to title with artist and
  album below
 
 ---

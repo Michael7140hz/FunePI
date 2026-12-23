@@ -1,7 +1,7 @@
 From 1496b82c755d52ff4e027c4ebe1797c9c830547e Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@localhost>
 Date: Wed, 23 Dec 2026 15:01:34 -0600
-Subject: [PATCH 46/47] rpi: bluetooth records under /var/lib/funeos/con, owned
+Subject: [PATCH 46/50] rpi: bluetooth records under /var/lib/funeos/con, owned
  by the player, so receiver pairing can write its pairing record
 
 ---

@@ -57,8 +57,11 @@ The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console
 | --- | --- |
 | `CHANGELOG.md` | What changed in each release |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
+| `docs/MAINTAINERS.md` | How FunePI is built, installed and released, for maintainers and for loading into another AI model |
+| `docs/SBOM.md`, `docs/sbom.spdx.json` | Software bill of materials: every component with version, licence, source checksum and CVE review (SPDX 2.3 JSON for tools) |
 | `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
-| `patches/` | 47 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
+| `patches/` | 50 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, Bluetooth, the landscape layouts, and code comments, maintainer guide and SBOM |
+| `tools/sbom.py` | Regenerates the SBOM files (`python3 tools/sbom.py landscape VERSION docs`) |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 
 ## Build from source

@@ -1,7 +1,7 @@
 From 7398716a7ee79b255b5e08faa64196fb3dfa55a5 Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@localhost>
 Date: Wed, 23 Dec 2026 10:21:34 -0600
-Subject: [PATCH 38/47] rpi landscape: home play ring drawn where it is tapped,
+Subject: [PATCH 38/50] rpi landscape: home play ring drawn where it is tapped,
  quickplay at its landscape width, menu centred
 
 ---

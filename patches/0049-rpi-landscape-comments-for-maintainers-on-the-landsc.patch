@@ -1,0 +1,82 @@
+From 3706c5ede7185bb2902775c5f777d779cc8cdd21 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 16:14:12 -0600
+Subject: [PATCH 49/50] rpi landscape: comments for maintainers on the
+ landscape layouts
+
+---
+ player/ui/app.cpp        | 1 +
+ player/ui/detail.cpp     | 2 ++
+ player/ui/nowplaying.cpp | 3 +++
+ player/ui/settings.cpp   | 2 ++
+ 4 files changed, 8 insertions(+)
+
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index 413ab277..d9386778 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -4167,6 +4167,7 @@ HudLayout hud_adj_layout()
+ 
+ namespace {
+ 
++// The quickplay pane's area, at its landscape width on a landscape board.
+ Rect qp_class_rect() { return Rect{0, 0, px(kHome.qp_w), kPortraitH}; }
+ 
+ }
+diff --git a/player/ui/detail.cpp b/player/ui/detail.cpp
+index a6894be9..7ed42d58 100644
+--- a/player/ui/detail.cpp
++++ b/player/ui/detail.cpp
+@@ -2223,6 +2223,7 @@ DetailPage::Act AlbumPage::event(const Event& e, int64_t now)
+     }
+ }
+ 
++// One queue slot (song) as a list row; ROW is a slot number here, not a list row (see slot_at).
+ void QueueRows::fill_slot(int row, Row& out) const
+ {
+     if (row < 0 || row >= slots())
+@@ -2263,6 +2264,7 @@ void QueuePage::set_focus_slot(int slot, int64_t now, bool animate)
+     list_.set_focus(row, 0, now, animate);
+ }
+ 
++// Scrolling, plus the two-column snap: after a drag or fling, glide to the nearest whole page.
+ bool QueuePage::step(int64_t now)
+ {
+     bool moved = list_.step(now);
+diff --git a/player/ui/nowplaying.cpp b/player/ui/nowplaying.cpp
+index 9eaa6b85..574bc228 100644
+--- a/player/ui/nowplaying.cpp
++++ b/player/ui/nowplaying.cpp
+@@ -44,6 +44,9 @@ Role next_role(bool variant) { return variant ? role::npCount : NowPlaying::kNex
+ 
+ Role time_role() { return NowPlaying::kTimeRole; }
+ 
++// Every position on this page comes from kLay: the portrait tokens on a portrait board, the *Land
++// tokens on a landscape one (art on the left, text and rings on the right). Code that read a
++// portrait token directly drew the landscape page at portrait positions, so use kLay throughout.
+ constexpr NpLay kLay = np_lay();
+ static_assert(kNpArt == kLay.art, "the now playing thumbnail is the drawn art");
+ 
+diff --git a/player/ui/settings.cpp b/player/ui/settings.cpp
+index 5244844e..a9e0fd12 100644
+--- a/player/ui/settings.cpp
++++ b/player/ui/settings.cpp
+@@ -177,6 +177,7 @@ bool SettingsPage::side_pick_ok() const
+     return n >= 1 && n <= 14;
+ }
+ 
++// Start picking the focused setting in the right half (instead of the value sheet), when it qualifies.
+ bool SettingsPage::open_side_pick(int64_t now)
+ {
+     if (!side_pick_ok() || !begin_pick(now))
+@@ -257,6 +258,7 @@ bool SettingsPage::draw_side_pick(Canvas& c)
+     return ok;
+ }
+ 
++// Which choice of the right-half picker is under a touch (screen coordinates), or -1.
+ int SettingsPage::side_pick_hit(fx x, fx y) const
+ {
+     if (!side_open())
+-- 
+2.43.0
+

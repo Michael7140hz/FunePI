@@ -1,7 +1,7 @@
 From bd5036f03cedd35c44e18f373c4ce3635975b27f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 21:21:05 -0600
-Subject: [PATCH 33/47] rpi landscape fork: web updates follow the landscape
+Subject: [PATCH 33/50] rpi landscape fork: web updates follow the landscape
  branch
 
 The web panel's 'get the latest release' fetched main's portrait package,
