@@ -2,6 +2,14 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## landscape-1 (2026-12-22, `landscape` branch only)
+
+### Added
+- Landscape test fork, stage 1: the 1024×600 panel in landscape (rotation 0 or 180), with funeOS's own landscape layout sized for the panel. Separate package, `funeos-rpi-landscape-prebuilt.tar.gz`; the main build is unchanged. See LANDSCAPE.md.
+
+### Security
+- No new packages. The art cache may use up to 128 MB (was 83 MB) for the landscape thumbnail sizes.
+
 ## 0.7.0 (2026-12-22)
 
 ### Added

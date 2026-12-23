@@ -1,5 +1,9 @@
 # FunePI: funeOS for Raspberry Pi
 
+> **This is the `landscape` branch**, a test fork that runs the panel in landscape. The
+> main portrait build is on `main`. See [LANDSCAPE.md](LANDSCAPE.md) for what this build
+> has, how to install it (`release/funeos-rpi-landscape-prebuilt.tar.gz`) and how to go back.
+
 An unofficial port of [funeOS](https://github.com/seilent/funeos), the Zune HD-style music player firmware, to a Raspberry Pi 4 or 5 built as a desktop player: a 1024×600 touchscreen turned to portrait and an Allo Boss or Katana DAC HAT.
 
 This project is not made or supported by the funeOS developer. It is a set of patches against funeOS plus a Pi installer.
@@ -54,7 +58,7 @@ The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console
 | `CHANGELOG.md` | What changed in each release |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
 | `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
-| `patches/` | 30 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
+| `patches/` | 32 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 
 ## Build from source

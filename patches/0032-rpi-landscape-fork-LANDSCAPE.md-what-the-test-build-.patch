@@ -1,0 +1,59 @@
+From 2b88f97a77a67453df45aeb2afb9feb373d84ed5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 21:04:11 -0600
+Subject: [PATCH 32/32] rpi landscape fork: LANDSCAPE.md, what the test build
+ is and how to go back
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/LANDSCAPE.md | 38 ++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 38 insertions(+)
+ create mode 100644 build/rpi/LANDSCAPE.md
+
+diff --git a/build/rpi/LANDSCAPE.md b/build/rpi/LANDSCAPE.md
+new file mode 100644
+index 00000000..7072ad1d
+--- /dev/null
++++ b/build/rpi/LANDSCAPE.md
+@@ -0,0 +1,38 @@
++# FunePI landscape fork (test build)
++
++This package is the **landscape fork** of FunePI, kept apart from the main (portrait) build
++so it can be tried on hardware and thrown away if it goes wrong. It is built from the
++`landscape` branch; the main build is unchanged.
++
++## What this stage has
++
++Stage 1 of the landscape work:
++
++- The panel runs in landscape at 1024×600. Rotation is **0** or **180** (web panel:
++  player > settings > screen, or `FUNEOS_ROTATE` in `/etc/funeos/funeos.conf`).
++  Touch follows the rotation at each start.
++- funeOS's own landscape layout (from its landscape handheld build), sized for the panel:
++  home, music, artist and album pages, now playing, the volume overlay, queue, settings,
++  menus and the screensaver.
++- Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
++  media keys, web panel, music share).
++
++The redesigned landscape screens (the mockups) come in later stages, a few screens
++per build: now playing with the split controls overlay and the two-column queue first,
++then home and the music lists, then settings, Bluetooth and the rest.
++
++## Install
++
++Same as the main build: copy `funeos-rpi-landscape-prebuilt.tar.gz` to the Pi and run the
++installer, or upload it in the web panel's update page. An install over the portrait
++build moves the rotation from 90/270 to 0. If the picture is upside down, pick
++"landscape, 180°" in the web panel.
++
++## Going back to the main build
++
++Install the main `funeos-rpi-prebuilt.tar.gz` again, then set the portrait rotation:
++
++    sudo sed -i 's/^FUNEOS_ROTATE=.*/FUNEOS_ROTATE=90/' /etc/funeos/funeos.conf
++    sudo systemctl restart funeos
++
++(use 270 if that was your rotation before). Settings, music and pairings are kept.
+-- 
+2.43.0
+

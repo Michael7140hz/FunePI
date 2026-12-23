@@ -1,7 +1,7 @@
 From 1d0c99ceac74c516d23184e2ea77e6e0af5f4548 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 18:28:03 -0600
-Subject: [PATCH 27/30] rpi: stop the slideshow on a real touch, not on its own
+Subject: [PATCH 27/32] rpi: stop the slideshow on a real touch, not on its own
  window appearing
 
 cage's seat_set_focus calls process_cursor_motion, which notifies idle

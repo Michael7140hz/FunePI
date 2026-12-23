@@ -1,0 +1,2927 @@
+From df68c85f4316f7ed131e21431ef9a7bc44101c9b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 21:03:54 -0600
+Subject: [PATCH 31/32] rpi landscape fork, stage 1: the Pi board in funeOS's
+ landscape form
+
+FunePI landscape branch (kept off the main build for hardware testing):
+- board/rpi.h: 1024x600 screen, output and touch; tokens-rpi follows the pb
+  landscape set (formLand 1, 360 u tall) at 1.667 px per u, so the 1024 px
+  width gives a 614.4 u canvas; thumbnail sizes and the tile budget (128 MB:
+  smaller row thumbnails fill more of the screen) to match.
+- session, installer, helper and web panel: rotation 0 or 180 (wlr-randr
+  'normal' or 180); an install over the portrait build moves 90/270 to 0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build/rpi/admin/cockpit/funepi/funepi.js  |   6 +-
+ build/rpi/admin/cockpit/funepi/index.html |   8 +-
+ build/rpi/admin/funepi-helper             |   4 +-
+ build/rpi/files/funeos-session            |  13 +-
+ build/rpi/files/funeos.conf               |   6 +-
+ build/rpi/install.sh                      |  10 +-
+ player/board/rpi.h                        |  14 +-
+ player/board/values-rpi.txt               |  26 +-
+ player/build.sh                           |   2 +-
+ player/ui/tokens-rpi.h                    | 958 +++++++++++-----------
+ player/ui/tokens-rpi.txt                  | 958 +++++++++++-----------
+ 11 files changed, 1005 insertions(+), 1000 deletions(-)
+
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.js b/build/rpi/admin/cockpit/funepi/funepi.js
+index 36f55f6b..5aa0159c 100644
+--- a/build/rpi/admin/cockpit/funepi/funepi.js
++++ b/build/rpi/admin/cockpit/funepi/funepi.js
+@@ -425,7 +425,7 @@ async function loadPlayer() {
+     $("player-sub").textContent = [`funeOS ${s.version || ""}`.trim(), on ? since : `state: ${svc.ActiveState || "unknown"}`].filter(Boolean).join(" · ");
+ 
+     const f = $("settings");
+-    for (const r of f.elements.rotate) r.checked = r.value === (s.settings.FUNEOS_ROTATE || "90");
++    for (const r of f.elements.rotate) r.checked = r.value === (s.settings.FUNEOS_ROTATE || "0");
+     f.elements.output.value = s.settings.FUNEOS_OUTPUT || "";
+     const sel = $("card-select");
+     const cur = s.settings.FUNEOS_CARD || "";
+@@ -689,7 +689,7 @@ function initPower() {
+ 
+ /* ---- first-time setup ------------------------------------------------------- */
+ 
+-const setup = { step: 0, dac: "", rotate: "90", output: "", store: "sd", copy: true, drives: [], applied: false };
++const setup = { step: 0, dac: "", rotate: "0", output: "", store: "sd", copy: true, drives: [], applied: false };
+ const LAST = 5;
+ 
+ function radios(name) { return [...document.querySelectorAll(`input[name="${name}"]`)]; }
+@@ -717,7 +717,7 @@ async function loadSetup() {
+     if (!s) return;
+     if (!setup.dac) {
+         setup.dac = s.dac || "";
+-        setup.rotate = s.settings.FUNEOS_ROTATE || "90";
++        setup.rotate = s.settings.FUNEOS_ROTATE || "0";
+         setup.output = s.settings.FUNEOS_OUTPUT || "";
+         for (const r of radios("s-dac")) r.checked = r.value === setup.dac;
+         for (const r of radios("s-rotate")) r.checked = r.value === setup.rotate;
+diff --git a/build/rpi/admin/cockpit/funepi/index.html b/build/rpi/admin/cockpit/funepi/index.html
+index 2038bde0..f79133a6 100644
+--- a/build/rpi/admin/cockpit/funepi/index.html
++++ b/build/rpi/admin/cockpit/funepi/index.html
+@@ -58,8 +58,8 @@
+                 <h2 class="big">screen</h2>
+                 <p class="lead">which way up is the screen? the player switches as soon as you pick, so check the panel.</p>
+                 <div class="choices" role="radiogroup" aria-label="Rotation">
+-                    <label class="choice"><input type="radio" name="s-rotate" value="90"><span><b>rotate 90°</b><small>the usual for 7-inch panels</small></span></label>
+-                    <label class="choice"><input type="radio" name="s-rotate" value="270"><span><b>rotate 270°</b><small>pick this if the picture is upside down</small></span></label>
++                    <label class="choice"><input type="radio" name="s-rotate" value="0"><span><b>landscape</b><small>the panel as it comes</small></span></label>
++                    <label class="choice"><input type="radio" name="s-rotate" value="180"><span><b>landscape, 180°</b><small>pick this if the picture is upside down</small></span></label>
+                 </div>
+                 <label class="field">display
+                     <select id="s-output"></select>
+@@ -168,8 +168,8 @@
+                 <fieldset>
+                     <legend>screen</legend>
+                     <div class="seg" role="radiogroup" aria-label="Screen rotation">
+-                        <label><input type="radio" name="rotate" value="90"><span>rotate 90°</span></label>
+-                        <label><input type="radio" name="rotate" value="270"><span>rotate 270°</span></label>
++                        <label><input type="radio" name="rotate" value="0"><span>landscape</span></label>
++                        <label><input type="radio" name="rotate" value="180"><span>landscape, 180°</span></label>
+                     </div>
+                     <p class="note">pick the other one if the picture is upside down. touch is turned to match.</p>
+                     <label class="field">display output
+diff --git a/build/rpi/admin/funepi-helper b/build/rpi/admin/funepi-helper
+index 866b3161..7d165dde 100755
+--- a/build/rpi/admin/funepi-helper
++++ b/build/rpi/admin/funepi-helper
+@@ -64,7 +64,7 @@ COVER_NAMES = ("cover", "folder", "front", "album", "albumart", "albumartsmall")
+ 
+ # Settings the web page may change, with the values each accepts.
+ SETTINGS = {
+-    "FUNEOS_ROTATE": re.compile(r"(90|270)"),
++    "FUNEOS_ROTATE": re.compile(r"(0|180)"),
+     "FUNEOS_OUTPUT": re.compile(r"[A-Za-z0-9-]{0,32}"),
+     "FUNEOS_CARD": re.compile(r"[A-Za-z0-9_]{0,32}"),
+     "FUNEOS_VOLUME_CTL": re.compile(r"[A-Za-z0-9 ]{0,40}"),
+@@ -588,7 +588,7 @@ def cmd_funeos_update(path, expected):
+             os.chown(os.path.join(root_dir, f), 0, 0)
+     inst = read_conf(INSTALL_CONF)
+     argv = [os.path.join(dest, "funeos-rpi", "install.sh"), "--dac", inst.get("DAC") or "none",
+-            "--rotate", read_conf(CONF).get("FUNEOS_ROTATE") or inst.get("ROTATE") or "90"]
++            "--rotate", read_conf(CONF).get("FUNEOS_ROTATE") or inst.get("ROTATE") or "0"]
+     if inst.get("USER"):
+         argv += ["--user", inst["USER"]]
+     if inst.get("ADMIN") == "0":
+diff --git a/build/rpi/files/funeos-session b/build/rpi/files/funeos-session
+index 11be855e..7fc06a20 100755
+--- a/build/rpi/files/funeos-session
++++ b/build/rpi/files/funeos-session
+@@ -1,6 +1,6 @@
+ #!/bin/sh
+ # funeOS session for the Raspberry Pi build. cage runs this as its one client:
+-#  1. rotate the panel to portrait with wlr-randr (before funeOS maps its window),
++#  1. set the panel to landscape (0 or 180) with wlr-randr (before funeOS maps its window),
+ #     and keep it so when the panel is unplugged and plugged back in,
+ #  2. find the DAC HAT, point ALSA "funeos" at PipeWire and PipeWire at the DAC,
+ #  3. exec funeOS.
+@@ -9,8 +9,11 @@ set -eu
+ 
+ log() { echo "funeos-session: $*" >&2; }
+ 
+-ROTATE=${FUNEOS_ROTATE:-90}
+-case $ROTATE in 90 | 270) ;; *) log "FUNEOS_ROTATE=$ROTATE, want 90 or 270; using 90"; ROTATE=90 ;; esac
++ROTATE=${FUNEOS_ROTATE:-0}
++# landscape fork: 0 or 180 (wlr-randr calls 0 "normal")
++case $ROTATE in 0 | 180) ;; *) log "FUNEOS_ROTATE=$ROTATE, want 0 or 180 on the landscape build; using 0"; ROTATE=0 ;; esac
++TRANSFORM=$ROTATE
++[ "$ROTATE" != 0 ] || TRANSFORM=normal
+ 
+ # --- 1. display -----------------------------------------------------------
+ # first connected output: wlr-randr prints each output name at column 0
+@@ -39,7 +42,7 @@ set_mode() {
+ # rotation and mode for output $1, then log what is in use
+ set_display() {
+     set_mode "$1"
+-    if ! wlr-randr --output "$1" --transform "$ROTATE"; then
++    if ! wlr-randr --output "$1" --transform "$TRANSFORM"; then
+         log "wlr-randr could not rotate $1"
+     fi
+     now=$(wlr-randr --output "$1" 2>/dev/null | awk '/current/ { sub(/^[ \t]+/, ""); print; exit }')
+@@ -74,7 +77,7 @@ watch_display() {
+         [ -n "$info" ] || continue
+         printf '%s\n' "$info" | grep -q 'Enabled: yes' || continue
+         t=$(printf '%s\n' "$info" | awk '/Transform:/ { print $2; exit }')
+-        if [ "$t" != "$ROTATE" ]; then
++        if [ "$t" != "$TRANSFORM" ]; then
+             log "screen $o came back (transform ${t:-unknown}); setting it up again"
+             set_display "$o"
+         fi
+diff --git a/build/rpi/files/funeos.conf b/build/rpi/files/funeos.conf
+index bea96b89..d8f1da03 100644
+--- a/build/rpi/files/funeos.conf
++++ b/build/rpi/files/funeos.conf
+@@ -1,9 +1,9 @@
+ # /etc/funeos/funeos.conf -- read by funeos.service (systemd EnvironmentFile).
+ # After editing:  sudo systemctl restart funeos
+ 
+-# Portrait rotation of the 1024x600 panel: 90 or 270. If the picture is upside
+-# down, switch to the other value and run  sudo funeos-touch-rotate <same value>.
+-FUNEOS_ROTATE=90
++# Landscape rotation of the 1024x600 panel (landscape build): 0 or 180. If the picture
++# is upside down, switch to the other value; touch follows at the next start.
++FUNEOS_ROTATE=0
+ 
+ # Touch rotation, only if your touch layer is mounted differently from the display:
+ # 0, 90, 180 or 270. Empty = the same as FUNEOS_ROTATE (checked at every start).
+diff --git a/build/rpi/install.sh b/build/rpi/install.sh
+index f15d2990..a15ddc14 100755
+--- a/build/rpi/install.sh
++++ b/build/rpi/install.sh
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env bash
+ # Install the funeOS Pi build (staged by build-on-pi.sh) on Raspberry Pi OS Lite trixie.
+ #
+-#   sudo build/rpi/install.sh --dac boss|katana|none [--rotate 90|270] [--user NAME] [--no-admin]
++#   sudo build/rpi/install.sh --dac boss|katana|none [--rotate 0|180] [--user NAME] [--no-admin]
+ #
+ # What it changes (undo with build/rpi/uninstall.sh):
+ #   apt packages   cage wlr-randr alsa-utils kbd pipewire pipewire-alsa wireplumber dbus-user-session
+@@ -28,7 +28,7 @@ here=$(cd "$(dirname "$0")" && pwd)
+ stage=$here/stage
+ files=$here/files
+ admin_src=$here/admin
+-dac='' rotate=90 rotate_set=0 who=${SUDO_USER:-} admin=1
++dac='' rotate=0 rotate_set=0 who=${SUDO_USER:-} admin=1
+ 
+ die() { echo "install: $*" >&2; exit 1; }
+ usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+@@ -49,7 +49,7 @@ case $dac in
+     none) overlay= ;;
+     *) die "--dac must be boss, katana or none" ;;
+ esac
+-case $rotate in 90 | 270) ;; *) die "--rotate must be 90 or 270" ;; esac
++case $rotate in 0 | 180) ;; *) die "--rotate must be 0 or 180 on the landscape build" ;; esac
+ [[ -z $who || $who =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "--user $who is not a valid user name"
+ [[ $EUID -eq 0 ]] || die "run with sudo"
+ [[ $(uname -m) == aarch64 ]] || die "this is for 64-bit Raspberry Pi OS (aarch64)"
+@@ -134,8 +134,10 @@ else
+         sed -i "s/^FUNEOS_ROTATE=.*/FUNEOS_ROTATE=$rotate/" /etc/funeos/funeos.conf
+     else
+         # keep the rotation chosen earlier (in setup or by hand) instead of the default
+-        old=$(sed -n 's/^FUNEOS_ROTATE=\(90\|270\)[[:space:]]*$/\1/p' /etc/funeos/funeos.conf | tail -n1)
++        old=$(sed -n 's/^FUNEOS_ROTATE=\(0\|180\)[[:space:]]*$/\1/p' /etc/funeos/funeos.conf | tail -n1)
+         rotate=${old:-$rotate}
++        # a portrait 90 or 270 from the main build: the landscape build starts at 0
++        [[ -n $old ]] || sed -i "s/^FUNEOS_ROTATE=.*/FUNEOS_ROTATE=$rotate/" /etc/funeos/funeos.conf
+     fi
+     grep -q '^FUNEOS_TOUCH_ROTATE=' /etc/funeos/funeos.conf ||
+         printf '\n# Touch rotation if it differs from the screen: 0, 90, 180 or 270 (empty = same as FUNEOS_ROTATE).\nFUNEOS_TOUCH_ROTATE=\n' >> /etc/funeos/funeos.conf
+diff --git a/player/board/rpi.h b/player/board/rpi.h
+index d59340ce..2a8aaddf 100644
+--- a/player/board/rpi.h
++++ b/player/board/rpi.h
+@@ -7,7 +7,7 @@
+ #include "kinds.h"
+ 
+ // Raspberry Pi 4/5 desktop build: a pb-style hosted Wayland client under cage,
+-// 1024x600 panel rotated to a 600x1024 portrait output, ALSA "funeos" pcm/ctl
++// 1024x600 panel in landscape (FunePI landscape fork: funeOS's landscape form, as pb), ALSA "funeos" pcm/ctl
+ // pointing at an I2S DAC HAT (Allo Boss / Katana) set up by the installer.
+ 
+ namespace fd::board {
+@@ -15,8 +15,8 @@ namespace fd::board {
+ constexpr const char* kName = "rpi";
+ constexpr uint8_t kSvcBoard = 0;
+ 
+-constexpr int kScreenW = 600;
+-constexpr int kScreenH = 1024;
++constexpr int kScreenW = 1024;
++constexpr int kScreenH = 600;
+ constexpr int kBackdropW = kScreenW, kBackdropH = kScreenH;
+ constexpr int kFbBpp = 32;
+ constexpr int kFbRed = 16, kFbGreen = 8, kFbBlue = 0;
+@@ -25,7 +25,7 @@ constexpr bool kFbFlip = false;
+ constexpr bool kFbTe = false;
+ constexpr uint32_t kFrameBudgetUs = 0;
+ constexpr Display kDisplay = Display::Wayland;
+-constexpr int kOutputW = 600, kOutputH = 1024;
++constexpr int kOutputW = 1024, kOutputH = 600;
+ constexpr bool kHosted = true;
+ constexpr bool kGetrandom = true;
+ constexpr bool kExecveat = true;
+@@ -47,7 +47,7 @@ constexpr const char* kJackExtcon = "";
+ constexpr const char* kJackWakeCount = "";
+ constexpr const char* kHoldSwitch = "";
+ constexpr int kHoldKey = -1;
+-constexpr int kTouchRawW = 600, kTouchRawH = 1024;
++constexpr int kTouchRawW = 1024, kTouchRawH = 600;
+ constexpr const char* kTouchBlankFb = "";
+ constexpr int kKeyRingCw = -1, kKeyRingCcw = -1;
+ constexpr int kRingPairMs = 0;
+@@ -222,11 +222,11 @@ constexpr const char* kUsbRole = "";
+ constexpr const char* kUsbComposite = "";
+ constexpr bool kUsbMaxPowerByMode = false;
+ constexpr bool kSdManaged = false;
+-constexpr MemBudget kMem{GateMode::Total, 268288, 96256, true, 87031808, 9437184, 2359296, 32, 4194304, 1048576, 262144,
++constexpr MemBudget kMem{GateMode::Total, 268288, 96256, true, 134217728, 9437184, 2359296, 32, 4194304, 1048576, 262144,
+                          0, 3937428, 791700, 3008636};
+ constexpr MemPlay kMemPlay{0, 0};
+ constexpr ArtPin kArtPin{};
+-constexpr int kThumbPx[] = {290, 185, 376, 140, 32, 163};
++constexpr int kThumbPx[] = {193, 128, 280, 93, 21, 100};
+ constexpr bool kArtAhead = false;
+ constexpr long kAheadFloorKb = 9728;
+ constexpr long kAheadSwitchKb = 5888;
+diff --git a/player/board/values-rpi.txt b/player/board/values-rpi.txt
+index ec7d4513..ef2804f4 100644
+--- a/player/board/values-rpi.txt
++++ b/player/board/values-rpi.txt
+@@ -1,10 +1,10 @@
+ board rpi
+ trait kName "rpi"
+ trait kSvcBoard 0
+-trait kScreenW 600
+-trait kScreenH 1024
+-trait kBackdropW 600
+-trait kBackdropH 1024
++trait kScreenW 1024
++trait kScreenH 600
++trait kBackdropW 1024
++trait kBackdropH 600
+ trait kFbBpp 32
+ trait kFbRed 16
+ trait kFbGreen 8
+@@ -14,8 +14,8 @@ trait kFbFlip 0
+ trait kFbTe 0
+ trait kFrameBudgetUs 0
+ trait kDisplay Wayland
+-trait kOutputW 600
+-trait kOutputH 1024
++trait kOutputW 1024
++trait kOutputH 600
+ trait kHosted 1
+ trait kInputTouch {"hyn_ts"}
+ trait kInputKeys ""
+@@ -35,14 +35,14 @@ trait kJackKind None
+ trait kJackExtcon ""
+ trait kJackWakeCount ""
+ trait kHoldSwitch ""
+-trait kTouchRawW 600
++trait kTouchRawW 1024
+ trait kHoldKey -1
+ trait kHoldSwDev ""
+ trait kHoldSwCode -1
+ trait kHoldSwOn 1
+ trait kDrmDisableFirst 0
+ trait kFlipStampNow 0
+-trait kTouchRawH 1024
++trait kTouchRawH 600
+ trait kTouchBlankFb ""
+ trait kKeyRingCw -1
+ trait kKeyRingCcw -1
+@@ -111,7 +111,7 @@ trait kGpuFloorHz 0
+ trait kGpuFloorRestHz 0
+ trait kRowsOut 0
+ trait kMvSmooth 1
+-trait kMvGroundMax 1024
++trait kMvGroundMax 600
+ trait kUiRt 0
+ trait kOutPace 0
+ trait kWordResident 1
+@@ -231,7 +231,7 @@ trait kSdManaged 0
+ trait kUsbRole ""
+ trait kUsbComposite ""
+ trait kUsbMaxPowerByMode 0
+-trait kMem {gate=Total,gate_total_kb=268288,gate_net_kb=96256,ledger=1,tiles=87031808,glyphs=9437184,glyphs_scaled=2359296,search=32,search_bytes=4194304,read_ahead=1048576,read_chunk=262144,prefetch=0,art_source=3937428,bt_art_source=791700,ram_kb=3008636,copies=0}
++trait kMem {gate=Total,gate_total_kb=268288,gate_net_kb=96256,ledger=1,tiles=134217728,glyphs=9437184,glyphs_scaled=2359296,search=32,search_bytes=4194304,read_ahead=1048576,read_chunk=262144,prefetch=0,art_source=3937428,bt_art_source=791700,ram_kb=3008636,copies=0}
+ trait kMemPlay {plateau_kb=0,excursion_kb=0}
+ trait kArtAhead 0
+ trait kAheadFloorKb 9728
+@@ -239,7 +239,7 @@ trait kAheadSwitchKb 5888
+ trait kAheadMarginKb 1024
+ trait kCmaKb 0
+ trait kArtPin {art=0,bt_art=0}
+-trait kThumbPx {290,185,376,140,32,163}
++trait kThumbPx {193,128,280,93,21,100}
+ trait kArtAskedFirst 1
+ trait kArtPreload 1
+ trait kSaverGroundCut 0
+@@ -324,8 +324,8 @@ macro FD_PREFETCH -
+ type Pix 4
+ type Presenter fd::HostPresenter
+ type Backend fd::CpuBackend
+-thumbs 290 185 376 140 32 163
+-tok u 2.5
++thumbs 193 128 280 93 21 100
++tok u 1.6666667
+ pred ab 0
+ pred bcb 0
+ pred bgal 0
+diff --git a/player/build.sh b/player/build.sh
+index 2b741b09..39902e5a 100755
+--- a/player/build.sh
++++ b/player/build.sh
+@@ -18,7 +18,7 @@ case $board in
+         stock_root= arch=a64 ;;
+     pb) net=0 board_flags=(-DFD_BOARD_PB -DFD_NET=0) bdw=960 tokens=$here/ui/tokens-pb.txt out=${FUNEOS_PLAYER_OUT:-$here/out}/pb
+         stock_root= arch=a64g ;;
+-    rpi) net=0 board_flags=(-DFD_BOARD_PB -DFD_BOARD_RPI -DFD_NET=0) bdw=600 tokens=$here/ui/tokens-rpi.txt
++    rpi) net=0 board_flags=(-DFD_BOARD_PB -DFD_BOARD_RPI -DFD_NET=0) bdw=1024 tokens=$here/ui/tokens-rpi.txt
+         out=${FUNEOS_PLAYER_OUT:-$here/out}/rpi stock_root= arch=a64g ;;
+     pbrec) net=0 board_flags=(-DFD_BOARD_PBREC -DFD_NET=0) bdw=540 tokens=$here/ui/tokens-pbrec.txt
+         out=${FUNEOS_PLAYER_OUT:-$here/out}/pbrec stock_root= arch=a64 ;;
+diff --git a/player/ui/tokens-rpi.h b/player/ui/tokens-rpi.h
+index bd559b85..5ad13742 100644
+--- a/player/ui/tokens-rpi.h
++++ b/player/ui/tokens-rpi.h
+@@ -11,16 +11,16 @@ struct Token {
+ };
+ 
+ inline constexpr Token kTokens[] = {
+-    {"u", "2.5", "px_per_u", 163840},
+-    {"canvasW", "240", "u", 15728640},
+-    {"canvasH", "409.6", "u", 26843546},
+-    {"minTextPx", "20", "px", 1310720},
++    {"u", "1.6666667", "px_per_u", 109227},
++    {"canvasW", "614.4", "u", 40265318},
++    {"canvasH", "360", "u", 23592960},
++    {"minTextPx", "14", "px", 917504},
+     {"minStemPx", "0", "px", 0},
+     {"textCoverGamma", "1.0", "ratio", 65536},
+     {"fontHanEm", "0.958", "ratio", 62783},
+     {"fontHanRise", "0.026", "em", 1704},
+     {"fontHanMinPx", "0", "px", 0},
+-    {"formLand", "0", "count", 0},
++    {"formLand", "1", "count", 65536},
+     {"saverCjkEm", "0.80", "ratio", 52429},
+     {"saverCjkRise", "0.028", "em", 1835},
+     {"saverHalfRise", "0.037", "em", 2425},
+@@ -255,7 +255,7 @@ inline constexpr Token kTokens[] = {
+     {"type.saverClock.size", "50", "u", 3276800},
+     {"type.saverClock.style", "Light", "style", 0},
+     {"type.saverClock.alpha", "1.0", "alpha", 65536},
+-    {"type.saverFourth.size", "112.628", "u", 7381189},
++    {"type.saverFourth.size", "88.0", "u", 5767168},
+     {"type.saverFourth.style", "SemiLight", "style", 0},
+     {"type.saverFourth.case", "upper", "case", 0},
+     {"type.saverFourth.alpha", "1.0", "alpha", 65536},
+@@ -617,16 +617,16 @@ inline constexpr Token kTokens[] = {
+     {"homeFirstBaseline", "100.6", "u", 6592922},
+     {"homeSubtitleX", "11.1", "u", 727450},
+     {"homeSubtitleDrop", "3.5", "u", 229376},
+-    {"homeSubtitleTailDrop", "11.3", "u", 740557},
+-    {"homeWatermarkBaseline", "393.59999", "u", 25794969},
++    {"homeSubtitleTailDrop", "3.5", "u", 229376},
++    {"homeWatermarkBaseline", "304", "u", 19922944},
+     {"qpPeekScale", "0.30", "ratio", 19661},
+     {"qpPeekX", "-3.3", "u", -216269},
+     {"qpPeekY", "165.1", "u", 10819994},
+     {"qpPeekAlpha", "0.4", "alpha", 26214},
+     {"headerBand", "70", "u", 4587520},
+     {"headerXHeightBottom", "66", "u", 4325376},
+-    {"pivotTop", "63", "u", 4128768},
+-    {"pivotBottom", "92.5", "u", 6062080},
++    {"pivotTop", "58", "u", 3801088},
++    {"pivotBottom", "86", "u", 5636096},
+     {"pivotBaseline", "79", "u", 5177344},
+     {"pivotGap", "6.6", "u", 432538},
+     {"pivotActiveGap", "7.7", "u", 504627},
+@@ -634,10 +634,10 @@ inline constexpr Token kTokens[] = {
+     {"contentTop", "98", "u", 6422528},
+     {"page.headerX", "-22", "u", -1441792},
+     {"page.headerBaseline", "52", "u", 3407872},
+-    {"page.pivotBaseline", "85.5", "u", 5603328},
+-    {"page.contentTop", "120", "u", 7864320},
+-    {"page.listClipDrop", "22.53199", "u", 1476656},
+-    {"page.countBaseline", "85.5", "u", 5603328},
++    {"page.pivotBaseline", "79", "u", 5177344},
++    {"page.contentTop", "98", "u", 6422528},
++    {"page.listClipDrop", "15.8", "u", 1035469},
++    {"page.countBaseline", "79", "u", 5177344},
+     {"page.albumHeaderX", "-28", "u", -1835008},
+     {"page.settingsHeaderX", "-17.3", "u", -1133773},
+     {"page.settingsHeaderAlpha", "0.64", "alpha", 41943},
+@@ -687,15 +687,15 @@ inline constexpr Token kTokens[] = {
+     {"rowSong", "53.2", "u", 3486515},
+     {"detailRow", "124", "u", 8126464},
+     {"detailNameDrop", "15", "u", 983040},
+-    {"detailNameBaseline", "96.5", "u", 6324224},
+-    {"detailRingTop", "118.5", "u", 7766016},
++    {"detailNameBaseline", "90", "u", 5898240},
++    {"detailRingTop", "112", "u", 7340032},
+     {"detailRing", "32", "u", 2097152},
+     {"detailRingGap", "25", "u", 1638400},
+     {"detailRingCount", "3", "count", 196608},
+     {"detailRingInset", "8", "u", 524288},
+     {"detailLabelDrop", "12", "u", 786432},
+-    {"detailLabelBaseline", "195.5", "u", 12812288},
+-    {"detailRowsTop", "202.5", "u", 13271040},
++    {"detailLabelBaseline", "189", "u", 12386304},
++    {"detailRowsTop", "196", "u", 12845056},
+     {"detailTextX", "144", "u", 9437184},
+     {"detailTitleDrop", "28", "u", 1835008},
+     {"detailTitlePitch", "15", "u", 983040},
+@@ -737,7 +737,7 @@ inline constexpr Token kTokens[] = {
+     {"settingsValueDim", "0.4", "alpha", 26214},
+     {"eqValueGap", "8", "u", 524288},
+     {"queueCountBaseline", "79", "u", 5177344},
+-    {"queueRowsTop", "120", "u", 7864320},
++    {"queueRowsTop", "98", "u", 6422528},
+     {"backRing", "64", "u", 4194304},
+     {"backRingStroke", "4", "u", 262144},
+     {"backRingX", "-6", "u", -393216},
+@@ -753,19 +753,19 @@ inline constexpr Token kTokens[] = {
+     {"flingMin", "50", "u_per_s", 3276800},
+     {"npTextTop", "86", "u", 5636096},
+     {"npAlbumBaseline", "110", "u", 7208960},
+-    {"npArtistY", "96.07999", "u", 6296698},
+-    {"npAlbumY", "120.28799", "u", 7883194},
+-    {"npFromBaseline", "76.07999", "u", 4985978},
+-    {"npArtTop", "125.58799", "u", 8230535},
+-    {"npArt", "150.588", "u", 9868935},
+-    {"npProgressY", "276.17599", "u", 18099470},
++    {"npArtistY", "88", "u", 5767168},
++    {"npAlbumY", "113.4", "u", 7431782},
++    {"npFromBaseline", "68", "u", 4456448},
++    {"npArtTop", "118.7", "u", 7779123},
++    {"npArt", "91.5", "u", 5996544},
++    {"npProgressY", "210.5", "u", 13795328},
+     {"npProgressThick", "2", "u", 131072},
+     {"npTimeDrop", "14", "u", 917504},
+     {"npBarHeight", "2.91", "u", 190710},
+     {"npBarGap", "0.88", "u", 57672},
+     {"npBarTrack", "0.15", "alpha", 9830},
+     {"npTimeBaseline", "15.9", "u", 1042022},
+-    {"npTitleY", "315.67599", "u", 20688142},
++    {"npTitleY", "249.7", "u", 16364339},
+     {"npTextX", "14.3", "u", 937165},
+     {"npArtX", "14.1", "u", 924058},
+     {"npTextRight", "221.5", "u", 14516224},
+@@ -773,16 +773,16 @@ inline constexpr Token kTokens[] = {
+     {"npNextPitch", "18", "u", 1179648},
+     {"npNextDrop", "15.2", "u", 996147},
+     {"npNextLinePitch", "11.8", "u", 773325},
+-    {"npNextCount", "3", "count", 196608},
+-    {"npNextNavCount", "2", "count", 131072},
++    {"npNextCount", "1", "count", 65536},
++    {"npNextNavCount", "0", "count", 0},
+     {"npRing", "29.7", "u", 1946419},
+     {"npRingStroke", "2.5", "u", 163840},
+     {"npRepeatOne", "20", "u", 1310720},
+     {"npRepeatOneR", "15.5", "u", 1015808},
+     {"npRepeatOneAt", "317", "deg", 20774912},
+     {"npRepeatOneSweep", "270", "deg", 17694720},
+-    {"npRingY", "381.39999", "u", 24995430},
+-    {"npRingNavY", "370.74999", "u", 24297471},
++    {"npRingY", "291.8", "u", 19123405},
++    {"npRingNavY", "281.15", "u", 18425446},
+     {"npRingX0", "31.2", "u", 2044723},
+     {"npRingX1", "120", "u", 7864320},
+     {"npRingX2", "208.8", "u", 13683917},
+@@ -807,24 +807,24 @@ inline constexpr Token kTokens[] = {
+     {"npStatusHeight", "11.5", "u", 753664},
+     {"npStatusTop", "5.9", "u", 386662},
+     {"npStatusRight", "13.7", "u", 897843},
+-    {"npStatusGap", "7.1", "u", 465306},
++    {"npStatusGap", "6.4", "u", 419430},
+     {"npStatusText", "11.3", "u", 740557},
+     {"npStatusBatteryW", "18.1", "u", 1186202},
+     {"npStatusBatteryH", "7.7", "u", 504627},
+     {"npStatusBatteryNub", "1.8", "u", 117965},
+-    {"npStatusBatteryNubH", "3.54", "u", 231997},
++    {"npStatusBatteryNubH", "3.85", "u", 252314},
+     {"statusBatteryX", "6", "box", 393216},
+     {"statusBatteryY", "12", "box", 786432},
+     {"statusBatteryW", "16", "box", 1048576},
+     {"statusBatteryH", "8", "box", 524288},
+     {"saverArt", "56", "u", 3670016},
+     {"saverBottomMargin", "24", "u", 1572864},
+-    {"saverFourthBaseline", "414.71999", "u", 27179089},
++    {"saverFourthBaseline", "324.0", "u", 21233664},
+     {"saverAlbumPitch", "16", "u", 1048576},
+     {"saverClockBaseline", "51", "u", 3342336},
+     {"lockArt", "56", "u", 3670016},
+-    {"lockBtGlyph", "21.36", "u", 1399849},
+-    {"lockArtY", "329.59999", "u", 21600665},
++    {"lockBtGlyph", "47", "u", 3080192},
++    {"lockArtY", "240", "u", 15728640},
+     {"lockTextX", "80", "u", 5242880},
+     {"lockTitleDrop", "22.4", "u", 1468006},
+     {"lockArtistPitch", "20", "u", 1310720},
+@@ -863,7 +863,7 @@ inline constexpr Token kTokens[] = {
+     {"kb.fieldText", "24.3", "u", 1592525},
+     {"kb.cursorW", "2", "u", 131072},
+     {"kb.keyW", "50.5", "u", 3309568},
+-    {"kb.keyH", "81.65", "u", 5351014},
++    {"kb.keyH", "59.25", "u", 3883008},
+     {"kb.top", "61", "u", 3997696},
+     {"kb.toggleLandW", "51", "u", 3342336},
+     {"kb.coverHalf", "28", "u", 1835008},
+@@ -875,13 +875,13 @@ inline constexpr Token kTokens[] = {
+     {"ringArcStart", "-90", "deg", -5898240},
+     {"overlayPlusY", "72", "u", 4718592},
+     {"overlayAnchorH", "480", "u", 31457280},
+-    {"overlayAnchorScale", "0.85333", "ratio", 55924},
+-    {"overlayRingY", "184.32", "u", 12079596},
+-    {"overlayMinusY", "317.43999", "u", 20803747},
++    {"overlayAnchorScale", "0.6667", "ratio", 43693},
++    {"overlayRingY", "144", "u", 9437184},
++    {"overlayMinusY", "248", "u", 16252928},
+     {"overlayLabelDrop", "8", "u", 524288},
+     {"overlayBottomMargin", "24", "u", 1572864},
+     {"overlayTextPitch", "18", "u", 1179648},
+-    {"overlayTitleBottom", "385.59999", "u", 25270681},
++    {"overlayTitleBottom", "296", "u", 19398656},
+     {"overlayLit", "1.0", "alpha", 65536},
+     {"overlayDim", "0.4", "alpha", 26214},
+     {"vol.ring", "76.8", "u", 5033165},
+@@ -902,28 +902,28 @@ inline constexpr Token kTokens[] = {
+     {"homeGlowDilate", "1.67", "u", 109445},
+     {"homeGlow", "2.67", "u", 174981},
+     {"homeGlowAlpha", "0.65", "alpha", 42598},
+-    {"tileGlowDilate", "5.36", "u", 351273},
++    {"tileGlowDilate", "5", "u", 327680},
+     {"tileGlow", "6", "u", 393216},
+-    {"tileGlowAlpha", "0.936", "alpha", 61342},
++    {"tileGlowAlpha", "0.9", "alpha", 58982},
+     {"vol.discAlpha", "0.47", "ratio", 30802},
+     {"vol.number", "76", "u", 4980736},
+     {"vol.label", "9.0", "u", 589824},
+-    {"vol.labelY", "347.13599", "u", 22749904},
++    {"vol.labelY", "271.2", "u", 17773363},
+     {"vol.exit", "12.4", "u", 812646},
+-    {"vol.plusY", "72.292", "u", 4737729},
+-    {"vol.numberY", "82.744", "u", 5422711},
++    {"vol.plusY", "56.5", "u", 3702784},
++    {"vol.numberY", "64.6", "u", 4233626},
+     {"vol.numberX", "11.9", "u", 779878},
+     {"vol.numberClear", "3.5", "u", 229376},
+-    {"vol.ringY", "203.988", "u", 13368558},
+-    {"vol.minusY", "337.41999", "u", 22113156},
+-    {"vol.slideStride", "66.06449", "u", 4329602},
++    {"vol.ringY", "159.4", "u", 10446438},
++    {"vol.minusY", "263.6", "u", 17275290},
++    {"vol.slideStride", "51.6129", "u", 3382503},
+     {"vol.tilt", "14", "deg", 917504},
+     {"vol.tiltReach", "88", "u", 5767168},
+     {"vol.exitX", "25.2", "u", 1651507},
+-    {"vol.exitY", "8.416", "u", 551551},
++    {"vol.exitY", "6.6", "u", 432538},
+     {"vol.textX", "6.4", "u", 419430},
+-    {"vol.textY", "375.78399", "u", 24627380},
+-    {"vol.textGap", "18", "u", 1179648},
++    {"vol.textY", "290.8", "u", 19057869},
++    {"vol.textGap", "16.45", "u", 1078067},
+     {"vol.textPitch", "18.6", "u", 1218970},
+     {"vol.textClip", "0.8", "u", 52429},
+     {"vol.textClear", "3.5", "u", 229376},
+@@ -954,8 +954,8 @@ inline constexpr Token kTokens[] = {
+     {"homeBarX", "44", "u", 2883584},
+     {"homeBarTop", "27.79", "u", 1821245},
+     {"homeBarH", "37.59", "u", 2463498},
+-    {"focusBandBottom", "369.59999", "u", 24222105},
+-    {"motion.perspective", "552", "u", 36175872},
++    {"focusBandBottom", "280", "u", 18350080},
++    {"motion.perspective", "1104", "u", 72351744},
+     {"motion.homeEnter", "220", "ms", 14417920},
+     {"motion.homeEnterPeek", "420", "ms", 27525120},
+     {"motion.homeEnterStagger", "20", "ms", 1310720},
+@@ -985,7 +985,7 @@ inline constexpr Token kTokens[] = {
+     {"motion.t2Base", "435", "ms", 28508160},
+     {"motion.t2Peek", "200", "ms", 13107200},
+     {"motion.t2PivotX", "189", "u", 12386304},
+-    {"motion.t2PivotY", "163.8", "u", 10734797},
++    {"motion.t2PivotY", "157.3", "u", 10308813},
+     {"motion.t2GroundDelay", "300", "ms", 19660800},
+     {"motion.t2Ground", "67", "ms", 4390912},
+     {"motion.t2ContentDelay", "595", "ms", 38993920},
+@@ -1039,7 +1039,7 @@ inline constexpr Token kTokens[] = {
+     {"motion.t3cBackDelay", "300", "ms", 19660800},
+     {"motion.t3cBack", "167", "ms", 10944512},
+     {"motion.wordForm", "morph", "mode", 0},
+-    {"motion.wordSample", "nearest", "mode", 0},
++    {"motion.wordSample", "linear", "mode", 0},
+     {"motion.slices", "2", "count", 131072},
+     {"motion.slicesAlbums", "2", "count", 131072},
+     {"motion.slicesSettings", "2", "count", 131072},
+@@ -1082,17 +1082,17 @@ inline constexpr Token kTokens[] = {
+     {"motion.t8PeekEye", "52", "u", 3407872},
+     {"motion.t7Fade", "333", "ms", 21823488},
+     {"motion.t7Rest", "350", "ms", 22937600},
+-    {"motion.t7PlaneAngle", "39.9", "deg", 2614886},
+-    {"motion.t7PlaneHold", "386", "ms", 25296896},
+-    {"motion.t7PlaneLand", "758", "ms", 49676288},
+-    {"motion.t7SlideX", "-170.6", "u", -11180442},
+-    {"motion.t7SlideHold", "311", "ms", 20381696},
+-    {"motion.t7SlideLand", "578", "ms", 37879808},
+-    {"motion.t7HingeFrom", "-58.5", "u", -3833856},
+-    {"motion.t7HingeHold", "452", "ms", 29622272},
+-    {"motion.t7HingeLand", "655", "ms", 42926080},
+-    {"motion.t7HingeTo", "94.9", "u", 6219366},
+-    {"motion.t7EyeY", "0.4903", "ratio", 32132},
++    {"motion.t7PlaneAngle", "47.6", "deg", 3119514},
++    {"motion.t7PlaneHold", "356", "ms", 23330816},
++    {"motion.t7PlaneLand", "748", "ms", 49020928},
++    {"motion.t7SlideX", "-157.0", "u", -10289152},
++    {"motion.t7SlideHold", "231", "ms", 15138816},
++    {"motion.t7SlideLand", "639", "ms", 41877504},
++    {"motion.t7HingeFrom", "-91.0", "u", -5963776},
++    {"motion.t7HingeHold", "576", "ms", 37748736},
++    {"motion.t7HingeLand", "711", "ms", 46596096},
++    {"motion.t7HingeTo", "45.8", "u", 3001549},
++    {"motion.t7EyeY", "0.5125", "ratio", 33587},
+     {"motion.t7EyeX", "0.5", "ratio", 32768},
+     {"motion.t7Persp", "768", "u", 50331648},
+     {"motion.t7PaneD", "950", "u", 62259200},
+@@ -1178,7 +1178,7 @@ inline constexpr Token kTokens[] = {
+     {"motion.swivelOut", "250", "ms", 16384000},
+     {"motion.swivelAngle", "30", "deg", 1966080},
+     {"motion.swivelDim", "0.4", "alpha", 26214},
+-    {"motion.swivelHingeY", "204.79999", "u", 13421772},
++    {"motion.swivelHingeY", "160", "u", 10485760},
+     {"motion.jumpPageOut", "150", "ms", 9830400},
+     {"motion.jumpInDelay", "6", "ms", 393216},
+     {"motion.jumpRiseIn", "166", "ms", 10878976},
+@@ -1301,7 +1301,7 @@ inline constexpr Token kTokens[] = {
+     {"motion.saverWordDelayMin", "570", "ms", 37355520},
+     {"motion.saverWordDelayMax", "1420", "ms", 93061120},
+     {"motion.saverWordEntry", "450", "ms", 29491200},
+-    {"motion.saverWordEntryShift", "85.316", "u", 5591269},
++    {"motion.saverWordEntryShift", "66.7", "u", 4371251},
+     {"motion.saverWordFadeIn", "425", "ms", 27852800},
+     {"mvLyric", "24", "u", 1572864},
+     {"mvChorus", "30", "u", 1966080},
+@@ -1525,317 +1525,317 @@ inline constexpr Token kTokens[] = {
+     {"mvSubject", "2", "count", 131072},
+     {"mvBandCol", "2", "count", 131072},
+     {"mvCardGap", "0.25", "ratio", 16384},
+-    {"saverGiant", "273.90799", "u", 17950834},
+-    {"saverGiantDigits", "176.64", "u", 11576279},
+-    {"saverGiantCjk", "174.068", "u", 11407720},
+-    {"saverLarge", "116.036", "u", 7604535},
+-    {"saverLargeBlack", "118.608", "u", 7773094},
+-    {"saverLargeCjk", "66.548", "u", 4361290},
+-    {"saverDigits", "71.692", "u", 4698407},
+-    {"saverRow", "48.216", "u", 3159884},
+-    {"saverRowE", "48.652", "u", 3188457},
+-    {"saverSmall", "24.34", "u", 1595146},
+-    {"saverSmallE", "25.276", "u", 1656488},
+-    {"saverB1Size", "218.448", "u", 14316208},
+-    {"saverD4Size", "264.52799", "u", 17336106},
+-    {"saverF2Size", "113.328", "u", 7427064},
+-    {"saverS1Size", "42.672", "u", 2796552},
+-    {"saverS4Size", "101.276", "u", 6637224},
+-    {"saverS5Size", "54.896", "u", 3597664},
+-    {"saverTileA5", "171.332", "u", 11228414},
+-    {"saverTileB5", "120.308", "u", 7884505},
+-    {"saverTileB7", "121.144", "u", 7939293},
+-    {"saverTileD5", "127.988", "u", 8387822},
+-    {"saverTileD6", "121.144", "u", 7939293},
+-    {"saverTileE5", "52.46", "u", 3438019},
+-    {"saverTileE5Tall", "53.024", "u", 3474981},
+-    {"saverTileF4", "87.888", "u", 5759828},
+-    {"saverTileH1", "209.496", "u", 13729530},
+-    {"saverTileH7", "130.16", "u", 8530166},
+-    {"saverTileS3", "134.768", "u", 8832156},
+-    {"saverTileS", "52.46", "u", 3438019},
+-    {"saverTileM", "87.888", "u", 5759828},
+-    {"saverTileL", "121.644", "u", 7972061},
+-    {"saverTileK3", "210.768", "u", 13812892},
+-    {"saverTileK6", "80.208", "u", 5256511},
+-    {"saverTileP4", "96.432", "u", 6319768},
+-    {"saverTileR4", "168.124", "u", 11018174},
+-    {"saverTileS6", "51.188", "u", 3354657},
+-    {"saverR1Size", "74.328", "u", 4871160},
+-    {"saverR3Size", "96.368", "u", 6315573},
+-    {"motion.saverA1Speed", "-23.876", "u_per_s", -1564738},
++    {"saverGiant", "214", "u", 14024704},
++    {"saverGiantDigits", "138", "u", 9043968},
++    {"saverGiantCjk", "136", "u", 8912896},
++    {"saverLarge", "90.7", "u", 5944115},
++    {"saverLargeBlack", "92.7", "u", 6075187},
++    {"saverLargeCjk", "52", "u", 3407872},
++    {"saverDigits", "56", "u", 3670016},
++    {"saverRow", "37.7", "u", 2470707},
++    {"saverRowE", "38", "u", 2490368},
++    {"saverSmall", "19", "u", 1245184},
++    {"saverSmallE", "19.7", "u", 1291059},
++    {"saverB1Size", "170.7", "u", 11186995},
++    {"saverD4Size", "206.7", "u", 13546291},
++    {"saverF2Size", "88.5", "u", 5799936},
++    {"saverS1Size", "33.3", "u", 2182349},
++    {"saverS4Size", "79.1", "u", 5183898},
++    {"saverS5Size", "42.9", "u", 2811494},
++    {"saverTileA5", "133.9", "u", 8775270},
++    {"saverTileB5", "94", "u", 6160384},
++    {"saverTileB7", "94.7", "u", 6206259},
++    {"saverTileD5", "100", "u", 6553600},
++    {"saverTileD6", "94.7", "u", 6206259},
++    {"saverTileE5", "41", "u", 2686976},
++    {"saverTileE5Tall", "41.4", "u", 2713190},
++    {"saverTileF4", "68.7", "u", 4502323},
++    {"saverTileH1", "163.7", "u", 10728243},
++    {"saverTileH7", "101.7", "u", 6665011},
++    {"saverTileS3", "105.3", "u", 6900941},
++    {"saverTileS", "41", "u", 2686976},
++    {"saverTileM", "68.7", "u", 4502323},
++    {"saverTileL", "95", "u", 6225920},
++    {"saverTileK3", "164.7", "u", 10793779},
++    {"saverTileK6", "62.7", "u", 4109107},
++    {"saverTileP4", "75.3", "u", 4934861},
++    {"saverTileR4", "131.3", "u", 8604877},
++    {"saverTileS6", "40.0", "u", 2621440},
++    {"saverR1Size", "58.1", "u", 3807642},
++    {"saverR3Size", "75.3", "u", 4934861},
++    {"motion.saverA1Speed", "-18.7", "u_per_s", -1225523},
+     {"motion.saverA1In", "0", "s", 0},
+-    {"motion.saverA1Whoosh", "1790.73996", "u_per_s", 117357934},
+-    {"motion.saverA2Speed", "18.232", "u_per_s", 1194852},
++    {"motion.saverA1Whoosh", "1399.0", "u_per_s", 91684864},
++    {"motion.saverA2Speed", "14.2", "u_per_s", 930611},
+     {"motion.saverA2In", "2.20", "s", 144179},
+-    {"motion.saverA2Whoosh", "1283.85997", "u_per_s", 84139047},
+-    {"motion.saverA3Speed", "-28.484", "u_per_s", -1866727},
++    {"motion.saverA2Whoosh", "1003.0", "u_per_s", 65732608},
++    {"motion.saverA3Speed", "-22.2", "u_per_s", -1454899},
+     {"motion.saverA3In", "9.24", "s", 605553},
+-    {"motion.saverA3Whoosh", "1145.61998", "u_per_s", 75079351},
+-    {"motion.saverA4Speed", "-10.552", "u_per_s", -691536},
++    {"motion.saverA3Whoosh", "895.0", "u_per_s", 58654720},
++    {"motion.saverA4Speed", "-8.3", "u_per_s", -543949},
+     {"motion.saverA4In", "46.30", "s", 3034317},
+-    {"motion.saverA4Whoosh", "915.21998", "u_per_s", 59979857},
+-    {"motion.saverA5Speed", "-18.632", "u_per_s", -1221067},
++    {"motion.saverA4Whoosh", "715.0", "u_per_s", 46858240},
++    {"motion.saverA5Speed", "-14.55", "u_per_s", -953549},
+     {"motion.saverA5In", "39.83", "s", 2610299},
+-    {"motion.saverA5Whoosh", "1432.35197", "u_per_s", 93870619},
+-    {"motion.saverA6Speed", "8.18", "u_per_s", 536084},
++    {"motion.saverA5Whoosh", "1119.0", "u_per_s", 73334784},
++    {"motion.saverA6Speed", "6.4", "u_per_s", 419430},
+     {"motion.saverA6In", "57.6", "s", 3774874},
+-    {"motion.saverA6Whoosh", "1537.23597", "u_per_s", 100744297},
+-    {"motion.saverA7Speed", "12.288", "u_per_s", 805306},
++    {"motion.saverA6Whoosh", "1201.0", "u_per_s", 78708736},
++    {"motion.saverA7Speed", "9.6", "u_per_s", 629146},
+     {"motion.saverA7In", "62.68", "s", 4107796},
+-    {"motion.saverA7Whoosh", "1228.79997", "u_per_s", 80530635},
+-    {"motion.saverA8Speed", "-30.82", "u_per_s", -2019820},
++    {"motion.saverA7Whoosh", "960.0", "u_per_s", 62914560},
++    {"motion.saverA8Speed", "-24.1", "u_per_s", -1579418},
+     {"motion.saverA8In", "3.22", "s", 211026},
+-    {"motion.saverA8Whoosh", "1537.23597", "u_per_s", 100744297},
+-    {"motion.saverB1Speed", "20.568", "u_per_s", 1347944},
++    {"motion.saverA8Whoosh", "1201.0", "u_per_s", 78708736},
++    {"motion.saverB1Speed", "16.1", "u_per_s", 1055130},
+     {"motion.saverB1In", "2.357", "s", 154468},
+-    {"motion.saverB1Whoosh", "1534.76397", "u_per_s", 100582292},
+-    {"motion.saverB2Speed", "-22.304", "u_per_s", -1461715},
++    {"motion.saverB1Whoosh", "1199.0", "u_per_s", 78577664},
++    {"motion.saverB2Speed", "-17.4", "u_per_s", -1140326},
+     {"motion.saverB2In", "7.357", "s", 482148},
+-    {"motion.saverB2Whoosh", "1125.15198", "u_per_s", 73737960},
+-    {"motion.saverB3Speed", "27.448", "u_per_s", 1798832},
+-    {"motion.saverB3In", "57.60876", "s", 3775448},
+-    {"motion.saverB3Whoosh", "899.85998", "u_per_s", 58973224},
+-    {"motion.saverB4Speed", "-18.132", "u_per_s", -1188299},
++    {"motion.saverB2Whoosh", "879.0", "u_per_s", 57606144},
++    {"motion.saverB3Speed", "21.4", "u_per_s", 1402470},
++    {"motion.saverB3In", "57.646", "s", 3777888},
++    {"motion.saverB3Whoosh", "703.0", "u_per_s", 46071808},
++    {"motion.saverB4Speed", "-14.2", "u_per_s", -930611},
+     {"motion.saverB4In", "29.357", "s", 1923940},
+-    {"motion.saverB4Whoosh", "719.34799", "u_per_s", 47143190},
+-    {"motion.saverB5Speed", "-26.412", "u_per_s", -1730937},
++    {"motion.saverB4Whoosh", "562.0", "u_per_s", 36831232},
++    {"motion.saverB5Speed", "-20.6", "u_per_s", -1350042},
+     {"motion.saverB5In", "49.64", "s", 3253207},
+-    {"motion.saverB5Whoosh", "899.85998", "u_per_s", 58973224},
+-    {"motion.saverB6Speed", "13.624", "u_per_s", 892862},
++    {"motion.saverB5Whoosh", "703.0", "u_per_s", 46071808},
++    {"motion.saverB6Speed", "10.6", "u_per_s", 694682},
+     {"motion.saverB6In", "12.357", "s", 809828},
+-    {"motion.saverB6Whoosh", "719.34799", "u_per_s", 47143190},
+-    {"motion.saverB7Speed", "43.944", "u_per_s", 2879914},
++    {"motion.saverB6Whoosh", "562.0", "u_per_s", 36831232},
++    {"motion.saverB7Speed", "34.3", "u_per_s", 2247885},
+     {"motion.saverB7In", "0", "s", 0},
+-    {"motion.saverB7Whoosh", "899.85998", "u_per_s", 58973224},
+-    {"motion.saverD1Speed", "-29.584", "u_per_s", -1938817},
+-    {"motion.saverD1In", "-0.26804", "s", -17566},
+-    {"motion.saverD1Whoosh", "2613.77195", "u_per_s", 171296159},
+-    {"motion.saverD2Speed", "-38", "u_per_s", -2490368},
++    {"motion.saverB7Whoosh", "703.0", "u_per_s", 46071808},
++    {"motion.saverD1Speed", "-23.1", "u_per_s", -1513882},
++    {"motion.saverD1In", "0.701", "s", 45941},
++    {"motion.saverD1Whoosh", "2042.0", "u_per_s", 133824512},
++    {"motion.saverD2Speed", "-29.7", "u_per_s", -1946419},
+     {"motion.saverD2In", "32.441", "s", 2126053},
+-    {"motion.saverD2Whoosh", "1176.33998", "u_per_s", 77092617},
+-    {"motion.saverD3Speed", "33.892", "u_per_s", 2221146},
+-    {"motion.saverD3In", "18.32856", "s", 1201181},
+-    {"motion.saverD3Whoosh", "935.72398", "u_per_s", 61323607},
+-    {"motion.saverD4Speed", "25.712", "u_per_s", 1685062},
++    {"motion.saverD2Whoosh", "919.0", "u_per_s", 60227584},
++    {"motion.saverD3Speed", "26.5", "u_per_s", 1736704},
++    {"motion.saverD3In", "18.318", "s", 1200488},
++    {"motion.saverD3Whoosh", "731.0", "u_per_s", 47906816},
++    {"motion.saverD4Speed", "20.1", "u_per_s", 1317274},
+     {"motion.saverD4In", "41.441", "s", 2715877},
+-    {"motion.saverD4Whoosh", "3114.20794", "u_per_s", 204092732},
+-    {"motion.saverD5Speed", "21.604", "u_per_s", 1415840},
++    {"motion.saverD4Whoosh", "2433.0", "u_per_s", 159449088},
++    {"motion.saverD5Speed", "16.9", "u_per_s", 1107558},
+     {"motion.saverD5In", "43.441", "s", 2846949},
+-    {"motion.saverD5Whoosh", "1895.02396", "u_per_s", 124192290},
+-    {"motion.saverD6Speed", "26.948", "u_per_s", 1766064},
+-    {"motion.saverD6In", "13.3356", "s", 873962},
+-    {"motion.saverD6Whoosh", "1895.02396", "u_per_s", 124192290},
+-    {"motion.saverE1Speed", "-36.364", "u_per_s", -2383151},
++    {"motion.saverD5Whoosh", "1480.5", "u_per_s", 97026048},
++    {"motion.saverD6Speed", "21.1", "u_per_s", 1382810},
++    {"motion.saverD6In", "13.95", "s", 914227},
++    {"motion.saverD6Whoosh", "1480.5", "u_per_s", 97026048},
++    {"motion.saverE1Speed", "-28.4", "u_per_s", -1861222},
+     {"motion.saverE1In", "0", "s", 0},
+-    {"motion.saverE1Whoosh", "761.61998", "u_per_s", 49913527},
+-    {"motion.saverE2Speed", "35.628", "u_per_s", 2334917},
++    {"motion.saverE1Whoosh", "595.0", "u_per_s", 38993920},
++    {"motion.saverE2Speed", "27.8", "u_per_s", 1821901},
+     {"motion.saverE2In", "1.96", "s", 128451},
+-    {"motion.saverE2Whoosh", "1447.71197", "u_per_s", 94877252},
+-    {"motion.saverE3Speed", "15.024", "u_per_s", 984613},
++    {"motion.saverE2Whoosh", "1131.0", "u_per_s", 74121216},
++    {"motion.saverE3Speed", "11.7", "u_per_s", 766771},
+     {"motion.saverE3In", "4.64", "s", 304087},
+-    {"motion.saverE3Whoosh", "782.12398", "u_per_s", 51257277},
+-    {"motion.saverE4Speed", "-24.476", "u_per_s", -1604059},
++    {"motion.saverE3Whoosh", "611.0", "u_per_s", 40042496},
++    {"motion.saverE4Speed", "-19.1", "u_per_s", -1251738},
+     {"motion.saverE4In", "12.64", "s", 828375},
+-    {"motion.saverE4Whoosh", "1294.11197", "u_per_s", 84810922},
+-    {"motion.saverE5Speed", "-19.168", "u_per_s", -1256194},
++    {"motion.saverE4Whoosh", "1011.0", "u_per_s", 66256896},
++    {"motion.saverE5Speed", "-15", "u_per_s", -983040},
+     {"motion.saverE5In", "38.24", "s", 2506097},
+-    {"motion.saverE5Whoosh", "1034.22798", "u_per_s", 67779165},
++    {"motion.saverE5Whoosh", "808.0", "u_per_s", 52953088},
+     {"motion.saverE5On", "38.39", "s", 2515927},
+     {"motion.saverE5Off", "52.92", "s", 3468165},
+-    {"motion.saverF1Speed", "32.156", "u_per_s", 2107376},
++    {"motion.saverF1Speed", "25.1", "u_per_s", 1644954},
+     {"motion.saverF1In", "0", "s", 0},
+-    {"motion.saverF1Whoosh", "1560.33997", "u_per_s", 102258440},
+-    {"motion.saverF2Speed", "-24.376", "u_per_s", -1597506},
++    {"motion.saverF1Whoosh", "1219.0", "u_per_s", 79888384},
++    {"motion.saverF2Speed", "-19.1", "u_per_s", -1251738},
+     {"motion.saverF2In", "0", "s", 0},
+-    {"motion.saverF2Whoosh", "2590.73195", "u_per_s", 169786209},
+-    {"motion.saverF3Speed", "-17.996", "u_per_s", -1179386},
+-    {"motion.saverF3In", "37.77896", "s", 2475882},
+-    {"motion.saverF3Whoosh", "2071.66396", "u_per_s", 135768569},
+-    {"motion.saverF4Speed", "21.64", "u_per_s", 1418199},
++    {"motion.saverF2Whoosh", "2024.0", "u_per_s", 132644864},
++    {"motion.saverF3Speed", "-14.1", "u_per_s", -924058},
++    {"motion.saverF3In", "37.64", "s", 2466775},
++    {"motion.saverF3Whoosh", "1618.5", "u_per_s", 106070016},
++    {"motion.saverF4Speed", "16.9", "u_per_s", 1107558},
+     {"motion.saverF4In", "27.45", "s", 1798963},
+-    {"motion.saverF4Whoosh", "2071.66396", "u_per_s", 135768569},
+-    {"motion.saverF5Speed", "28.048", "u_per_s", 1838154},
+-    {"motion.saverF5In", "35.21948", "s", 2308144},
+-    {"motion.saverF5Whoosh", "2071.66396", "u_per_s", 135768569},
+-    {"motion.saverH1Speed", "-28.348", "u_per_s", -1857815},
++    {"motion.saverF4Whoosh", "1618.5", "u_per_s", 106070016},
++    {"motion.saverF5Speed", "21.9", "u_per_s", 1435238},
++    {"motion.saverF5In", "35.183", "s", 2305753},
++    {"motion.saverF5Whoosh", "1618.5", "u_per_s", 106070016},
++    {"motion.saverH1Speed", "-22.1", "u_per_s", -1448346},
+     {"motion.saverH1In", "0", "s", 0},
+-    {"motion.saverH1Whoosh", "1660.17997", "u_per_s", 108801555},
+-    {"motion.saverH3Speed", "-32.356", "u_per_s", -2120483},
++    {"motion.saverH1Whoosh", "1297.0", "u_per_s", 85000192},
++    {"motion.saverH3Speed", "-25.3", "u_per_s", -1658061},
+     {"motion.saverH3In", "9.34", "s", 612106},
+-    {"motion.saverH3Whoosh", "1327.40397", "u_per_s", 86992747},
+-    {"motion.saverH4Speed", "-36.628", "u_per_s", -2400453},
++    {"motion.saverH3Whoosh", "1037.0", "u_per_s", 67960832},
++    {"motion.saverH4Speed", "-28.6", "u_per_s", -1874330},
+     {"motion.saverH4In", "0.60", "s", 39322},
+-    {"motion.saverH4Whoosh", "2076.17196", "u_per_s", 136064006},
+-    {"motion.saverH5Speed", "-43.808", "u_per_s", -2871001},
++    {"motion.saverH4Whoosh", "1622.0", "u_per_s", 106299392},
++    {"motion.saverH5Speed", "-34.2", "u_per_s", -2241331},
+     {"motion.saverH5In", "34.34", "s", 2250506},
+-    {"motion.saverH5Whoosh", "2595.83995", "u_per_s", 170120967},
+-    {"motion.saverH6Speed", "27.784", "u_per_s", 1820852},
++    {"motion.saverH5Whoosh", "2028.0", "u_per_s", 132907008},
++    {"motion.saverH6Speed", "21.7", "u_per_s", 1422131},
+     {"motion.saverH6In", "11.91", "s", 780534},
+-    {"motion.saverH6Whoosh", "1660.17997", "u_per_s", 108801555},
+-    {"motion.saverH7Speed", "13.724", "u_per_s", 899416},
++    {"motion.saverH6Whoosh", "1297.0", "u_per_s", 85000192},
++    {"motion.saverH7Speed", "10.8", "u_per_s", 707789},
+     {"motion.saverH7In", "36.34", "s", 2381578},
+-    {"motion.saverH7Whoosh", "2076.17196", "u_per_s", 136064006},
+-    {"motion.saverH8Speed", "-24.176", "u_per_s", -1584398},
++    {"motion.saverH7Whoosh", "1622.0", "u_per_s", 106299392},
++    {"motion.saverH8Speed", "-18.9", "u_per_s", -1238630},
+     {"motion.saverH8In", "35.15", "s", 2303590},
+-    {"motion.saverH8Whoosh", "1061.13998", "u_per_s", 69542870},
+-    {"motion.saverS1Speed", "40.336", "u_per_s", 2643460},
++    {"motion.saverH8Whoosh", "829.0", "u_per_s", 54329344},
++    {"motion.saverS1Speed", "31.5", "u_per_s", 2064384},
+     {"motion.saverS1In", "0", "s", 0},
+-    {"motion.saverS1Whoosh", "1319.72397", "u_per_s", 86489430},
+-    {"motion.saverS2Speed", "-43.308", "u_per_s", -2838233},
++    {"motion.saverS1Whoosh", "1031.0", "u_per_s", 67567616},
++    {"motion.saverS2Speed", "-33.9", "u_per_s", -2221670},
+     {"motion.saverS2In", "0", "s", 0},
+-    {"motion.saverS2Whoosh", "1319.72397", "u_per_s", 86489430},
+-    {"motion.saverS3Speed", "37.6", "u_per_s", 2464154},
++    {"motion.saverS2Whoosh", "1031.0", "u_per_s", 67567616},
++    {"motion.saverS3Speed", "29.4", "u_per_s", 1926758},
+     {"motion.saverS3In", "9.34", "s", 612106},
+-    {"motion.saverS3Whoosh", "1319.72397", "u_per_s", 86489430},
+-    {"motion.saverS4Speed", "-48.516", "u_per_s", -3179545},
++    {"motion.saverS3Whoosh", "1031.0", "u_per_s", 67567616},
++    {"motion.saverS4Speed", "-37.9", "u_per_s", -2483814},
+     {"motion.saverS4In", "11.4", "s", 747110},
+-    {"motion.saverS4Whoosh", "1319.72397", "u_per_s", 86489430},
+-    {"motion.saverS5Speed", "-42.308", "u_per_s", -2772697},
++    {"motion.saverS4Whoosh", "1031.0", "u_per_s", 67567616},
++    {"motion.saverS5Speed", "-33.1", "u_per_s", -2169242},
+     {"motion.saverS5In", "19.4", "s", 1271398},
+-    {"motion.saverS5Whoosh", "1054.73198", "u_per_s", 69122915},
+-    {"motion.saverS6Speed", "-13.724", "u_per_s", -899416},
++    {"motion.saverS5Whoosh", "824.0", "u_per_s", 54001664},
++    {"motion.saverS6Speed", "-10.7", "u_per_s", -701235},
+     {"motion.saverS6In", "34.4", "s", 2254438},
+-    {"motion.saverS6Whoosh", "1649.96397", "u_per_s", 108132039},
+-    {"motion.saverS7Speed", "22.94", "u_per_s", 1503396},
++    {"motion.saverS6Whoosh", "1289.0", "u_per_s", 84475904},
++    {"motion.saverS7Speed", "17.9", "u_per_s", 1173094},
+     {"motion.saverS7In", "28.9", "s", 1893990},
+-    {"motion.saverS7Whoosh", "1054.73198", "u_per_s", 69122915},
+-    {"motion.saverK1Speed", "-34.392", "u_per_s", -2253914},
++    {"motion.saverS7Whoosh", "824.0", "u_per_s", 54001664},
++    {"motion.saverK1Speed", "-26.9", "u_per_s", -1762918},
+     {"motion.saverK1In", "0.30", "s", 19661},
+-    {"motion.saverK1Whoosh", "792.33998", "u_per_s", 51926793},
+-    {"motion.saverK2Speed", "24.676", "u_per_s", 1617166},
++    {"motion.saverK1Whoosh", "619.0", "u_per_s", 40566784},
++    {"motion.saverK2Speed", "19.3", "u_per_s", 1264845},
+     {"motion.saverK2In", "0", "s", 0},
+-    {"motion.saverK2Whoosh", "838.41998", "u_per_s", 54946692},
+-    {"saverK2Roll", "155.536", "u", 10193207},
+-    {"motion.saverK3Speed", "-23.54", "u_per_s", -1542717},
++    {"motion.saverK2Whoosh", "655.0", "u_per_s", 42926080},
++    {"saverK2Roll", "121.5", "u", 7962624},
++    {"motion.saverK3Speed", "-18.4", "u_per_s", -1205862},
+     {"motion.saverK3In", "1.10", "s", 72090},
+-    {"motion.saverK3Whoosh", "1048.35198", "u_per_s", 68704795},
+-    {"motion.saverK4Speed", "-19.468", "u_per_s", -1275855},
++    {"motion.saverK3Whoosh", "819.0", "u_per_s", 53673984},
++    {"motion.saverK4Speed", "-15.2", "u_per_s", -996147},
+     {"motion.saverK4In", "31.06", "s", 2035548},
+-    {"motion.saverK4Whoosh", "1310.70797", "u_per_s", 85898558},
+-    {"motion.saverK5Speed", "-48.252", "u_per_s", -3162243},
++    {"motion.saverK4Whoosh", "1024.0", "u_per_s", 67108864},
++    {"motion.saverK5Speed", "-37.7", "u_per_s", -2470707},
+     {"motion.saverK5In", "38.80", "s", 2542797},
+-    {"motion.saverK5Whoosh", "1857.32396", "u_per_s", 121721583},
+-    {"motion.saverK6Speed", "17.632", "u_per_s", 1155531},
++    {"motion.saverK5Whoosh", "1451.0", "u_per_s", 95092736},
++    {"motion.saverK6Speed", "13.8", "u_per_s", 904397},
+     {"motion.saverK6In", "55.80", "s", 3656909},
+-    {"motion.saverK6Whoosh", "1048.35198", "u_per_s", 68704795},
+-    {"motion.saverP1Speed", "-43.208", "u_per_s", -2831679},
++    {"motion.saverK6Whoosh", "819.0", "u_per_s", 53673984},
++    {"motion.saverP1Speed", "-33.8", "u_per_s", -2215117},
+     {"motion.saverP1In", "0", "s", 0},
+-    {"motion.saverP1Whoosh", "1380.76397", "u_per_s", 90489748},
+-    {"motion.saverP2Speed", "46.88", "u_per_s", 3072328},
++    {"motion.saverP1Whoosh", "1078.7", "u_per_s", 70693683},
++    {"motion.saverP2Speed", "36.6", "u_per_s", 2398618},
+     {"motion.saverP2In", "6.70", "s", 439091},
+-    {"motion.saverP2Whoosh", "1103.34798", "u_per_s", 72309013},
+-    {"motion.saverP3Speed", "-24.976", "u_per_s", -1636827},
++    {"motion.saverP2Whoosh", "862.0", "u_per_s", 56492032},
++    {"motion.saverP3Speed", "-19.5", "u_per_s", -1277952},
+     {"motion.saverP3In", "16.70", "s", 1094451},
+-    {"motion.saverP3Whoosh", "1726.76396", "u_per_s", 113165203},
+-    {"motion.saverP4Speed", "-20.868", "u_per_s", -1367605},
++    {"motion.saverP3Whoosh", "1349.0", "u_per_s", 88408064},
++    {"motion.saverP4Speed", "-16.3", "u_per_s", -1068237},
+     {"motion.saverP4In", "27.20", "s", 1782579},
+-    {"motion.saverP4Whoosh", "1103.34798", "u_per_s", 72309013},
+-    {"motion.saverP5Speed", "38.3", "u_per_s", 2510029},
++    {"motion.saverP4Whoosh", "862.0", "u_per_s", 56492032},
++    {"motion.saverP5Speed", "29.9", "u_per_s", 1959526},
+     {"motion.saverP5In", "33.20", "s", 2175795},
+-    {"motion.saverP5Whoosh", "1380.76397", "u_per_s", 90489748},
+-    {"motion.saverR1Speed", "-31.92", "u_per_s", -2091909},
++    {"motion.saverP5Whoosh", "1078.7", "u_per_s", 70693683},
++    {"motion.saverR1Speed", "-24.9", "u_per_s", -1631846},
+     {"motion.saverR1In", "0", "s", 0},
+-    {"motion.saverR1Whoosh", "424.97199", "u_per_s", 27850964},
+-    {"motion.saverR2Speed", "-46.98", "u_per_s", -3078881},
++    {"motion.saverR1Whoosh", "332.0", "u_per_s", 21757952},
++    {"motion.saverR2Speed", "-36.7", "u_per_s", -2405171},
+     {"motion.saverR2In", "0", "s", 0},
+-    {"motion.saverR2Whoosh", "680.94799", "u_per_s", 44626607},
+-    {"motion.saverR3Speed", "-26.412", "u_per_s", -1730937},
++    {"motion.saverR2Whoosh", "532.0", "u_per_s", 34865152},
++    {"motion.saverR3Speed", "-20.6", "u_per_s", -1350042},
+     {"motion.saverR3In", "2.20", "s", 144179},
+-    {"motion.saverR3Whoosh", "1279.98797", "u_per_s", 83885292},
+-    {"motion.saverR4Speed", "-15.36", "u_per_s", -1006633},
++    {"motion.saverR3Whoosh", "1000.0", "u_per_s", 65536000},
++    {"motion.saverR4Speed", "-12.0", "u_per_s", -786432},
+     {"motion.saverR4In", "9.20", "s", 602931},
+-    {"motion.saverR4Whoosh", "852.47998", "u_per_s", 55868128},
+-    {"motion.saverJ1Speed", "23.84", "u_per_s", 1562378},
++    {"motion.saverR4Whoosh", "666.0", "u_per_s", 43646976},
++    {"motion.saverJ1Speed", "18.6", "u_per_s", 1218970},
+     {"motion.saverJ1In", "0.00", "s", 0},
+-    {"motion.saverJ1Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverJ2Speed", "-28.148", "u_per_s", -1844707},
++    {"motion.saverJ1Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverJ2Speed", "-22.0", "u_per_s", -1441792},
+     {"motion.saverJ2In", "21.47", "s", 1407058},
+-    {"motion.saverJ2Whoosh", "928.04398", "u_per_s", 60820290},
+-    {"motion.saverJ3Speed", "-33.292", "u_per_s", -2181825},
++    {"motion.saverJ2Whoosh", "725.0", "u_per_s", 47513600},
++    {"motion.saverJ3Speed", "-26.0", "u_per_s", -1703936},
+     {"motion.saverJ3In", "6.75", "s", 442368},
+-    {"motion.saverJ3Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverJ4Speed", "19.732", "u_per_s", 1293156},
++    {"motion.saverJ3Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverJ4Speed", "15.4", "u_per_s", 1009254},
+     {"motion.saverJ4In", "0.00", "s", 0},
+-    {"motion.saverJ4Whoosh", "928.04398", "u_per_s", 60820290},
+-    {"motion.saverJ5Speed", "28.748", "u_per_s", 1884029},
++    {"motion.saverJ4Whoosh", "725.0", "u_per_s", 47513600},
++    {"motion.saverJ5Speed", "22.4", "u_per_s", 1468006},
+     {"motion.saverJ5In", "20.47", "s", 1341522},
+-    {"motion.saverJ5Whoosh", "1160.97998", "u_per_s", 76085984},
+-    {"motion.saverJ6Speed", "16.496", "u_per_s", 1081082},
++    {"motion.saverJ5Whoosh", "907.0", "u_per_s", 59441152},
++    {"motion.saverJ6Speed", "12.9", "u_per_s", 845414},
+     {"motion.saverJ6In", "34.60", "s", 2267546},
+-    {"motion.saverJ6Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverL1Speed", "19.368", "u_per_s", 1269301},
++    {"motion.saverJ6Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverL1Speed", "15.1", "u_per_s", 989594},
+     {"motion.saverL1In", "0.00", "s", 0},
+-    {"motion.saverL1Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverL2Speed", "-20.604", "u_per_s", -1350304},
++    {"motion.saverL1Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverL2Speed", "-16.1", "u_per_s", -1055130},
+     {"motion.saverL2In", "30.57", "s", 2003436},
+-    {"motion.saverL2Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverL3Speed", "-14.86", "u_per_s", -973865},
++    {"motion.saverL2Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverL3Speed", "-11.6", "u_per_s", -760218},
+     {"motion.saverL3In", "6.59", "s", 431882},
+-    {"motion.saverL3Whoosh", "928.04398", "u_per_s", 60820290},
+-    {"motion.saverL4Speed", "23.44", "u_per_s", 1536164},
++    {"motion.saverL3Whoosh", "725.0", "u_per_s", 47513600},
++    {"motion.saverL4Speed", "18.3", "u_per_s", 1199309},
+     {"motion.saverL4In", "15.85", "s", 1038746},
+-    {"motion.saverL4Whoosh", "928.04398", "u_per_s", 60820290},
+-    {"motion.saverL5Speed", "31.32", "u_per_s", 2052588},
++    {"motion.saverL4Whoosh", "725.0", "u_per_s", 47513600},
++    {"motion.saverL5Speed", "24.5", "u_per_s", 1605632},
+     {"motion.saverL5In", "12.63", "s", 827720},
+-    {"motion.saverL5Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverM1Speed", "-36.364", "u_per_s", -2383151},
++    {"motion.saverL5Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverM1Speed", "-28.4", "u_per_s", -1861222},
+     {"motion.saverM1In", "0.00", "s", 0},
+-    {"motion.saverM1Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverM2Speed", "33.156", "u_per_s", 2172912},
++    {"motion.saverM1Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverM2Speed", "25.9", "u_per_s", 1697382},
+     {"motion.saverM2In", "39.67", "s", 2599813},
+-    {"motion.saverM2Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverM3Speed", "-40.472", "u_per_s", -2652373},
++    {"motion.saverM2Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverM3Speed", "-31.6", "u_per_s", -2070938},
+     {"motion.saverM3In", "13.74", "s", 900465},
+-    {"motion.saverM3Whoosh", "928.04398", "u_per_s", 60820290},
+-    {"motion.saverM4Speed", "37.264", "u_per_s", 2442134},
++    {"motion.saverM3Whoosh", "725.0", "u_per_s", 47513600},
++    {"motion.saverM4Speed", "29.1", "u_per_s", 1907098},
+     {"motion.saverM4In", "29.05", "s", 1903821},
+-    {"motion.saverM4Whoosh", "928.04398", "u_per_s", 60820290},
+-    {"motion.saverM5Speed", "-22.14", "u_per_s", -1450967},
++    {"motion.saverM4Whoosh", "725.0", "u_per_s", 47513600},
++    {"motion.saverM5Speed", "-17.3", "u_per_s", -1133773},
+     {"motion.saverM5In", "18.00", "s", 1179648},
+-    {"motion.saverM5Whoosh", "1160.97998", "u_per_s", 76085984},
+-    {"motion.saverM6Speed", "-28.284", "u_per_s", -1853620},
++    {"motion.saverM5Whoosh", "907.0", "u_per_s", 59441152},
++    {"motion.saverM6Speed", "-22.1", "u_per_s", -1448346},
+     {"motion.saverM6In", "49.91", "s", 3270902},
+-    {"motion.saverM6Whoosh", "1451.51997", "u_per_s", 95126813},
+-    {"motion.saverN1Speed", "-35.428", "u_per_s", -2321809},
++    {"motion.saverM6Whoosh", "1134.0", "u_per_s", 74317824},
++    {"motion.saverN1Speed", "-27.7", "u_per_s", -1815347},
+     {"motion.saverN1In", "17.28", "s", 1132462},
+-    {"motion.saverN1Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverN2Speed", "31.856", "u_per_s", 2087715},
++    {"motion.saverN1Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverN2Speed", "24.9", "u_per_s", 1631846},
+     {"motion.saverN2In", "10.22", "s", 669778},
+-    {"motion.saverN2Whoosh", "928.04398", "u_per_s", 60820290},
+-    {"motion.saverN3Speed", "-23.44", "u_per_s", -1536164},
++    {"motion.saverN2Whoosh", "725.0", "u_per_s", 47513600},
++    {"motion.saverN3Speed", "-18.3", "u_per_s", -1199309},
+     {"motion.saverN3In", "15.17", "s", 994181},
+-    {"motion.saverN3Whoosh", "928.04398", "u_per_s", 60820290},
+-    {"motion.saverN4Speed", "27.848", "u_per_s", 1825047},
++    {"motion.saverN3Whoosh", "725.0", "u_per_s", 47513600},
++    {"motion.saverN4Speed", "21.7", "u_per_s", 1422131},
+     {"motion.saverN4In", "19.48", "s", 1276641},
+-    {"motion.saverN4Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverN5Speed", "37.664", "u_per_s", 2468348},
++    {"motion.saverN4Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverN5Speed", "29.4", "u_per_s", 1926758},
+     {"motion.saverN5In", "0.00", "s", 0},
+-    {"motion.saverN5Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverN6Speed", "-45.88", "u_per_s", -3006792},
++    {"motion.saverN5Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverN6Speed", "-35.8", "u_per_s", -2346189},
+     {"motion.saverN6In", "0.00", "s", 0},
+-    {"motion.saverN6Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverQ1Speed", "-40.872", "u_per_s", -2678587},
++    {"motion.saverN6Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverQ1Speed", "-31.9", "u_per_s", -2090598},
+     {"motion.saverQ1In", "17.87", "s", 1171128},
+-    {"motion.saverQ1Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverQ2Speed", "-30.92", "u_per_s", -2026373},
++    {"motion.saverQ1Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverQ2Speed", "-24.2", "u_per_s", -1585971},
+     {"motion.saverQ2In", "19.32", "s", 1266156},
+-    {"motion.saverQ2Whoosh", "928.04398", "u_per_s", 60820290},
+-    {"motion.saverQ3Speed", "29.284", "u_per_s", 1919156},
++    {"motion.saverQ2Whoosh", "725.0", "u_per_s", 47513600},
++    {"motion.saverQ3Speed", "22.9", "u_per_s", 1500774},
+     {"motion.saverQ3In", "31.43", "s", 2059796},
+-    {"motion.saverQ3Whoosh", "1160.97998", "u_per_s", 76085984},
+-    {"motion.saverQ4Speed", "18.632", "u_per_s", 1221067},
++    {"motion.saverQ3Whoosh", "907.0", "u_per_s", 59441152},
++    {"motion.saverQ4Speed", "14.6", "u_per_s", 956826},
+     {"motion.saverQ4In", "21.00", "s", 1376256},
+-    {"motion.saverQ4Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverQ5Speed", "-41.808", "u_per_s", -2739929},
++    {"motion.saverQ4Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverQ5Speed", "-32.7", "u_per_s", -2143027},
+     {"motion.saverQ5In", "0.00", "s", 0},
+-    {"motion.saverQ5Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverQ6Speed", "40.336", "u_per_s", 2643460},
++    {"motion.saverQ5Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverQ6Speed", "31.5", "u_per_s", 2064384},
+     {"motion.saverQ6In", "0.00", "s", 0},
+-    {"motion.saverQ6Whoosh", "742.38798", "u_per_s", 48653139},
+-    {"motion.saverQ7Speed", "33.492", "u_per_s", 2194932},
++    {"motion.saverQ6Whoosh", "580.0", "u_per_s", 38010880},
++    {"motion.saverQ7Speed", "26.1", "u_per_s", 1710490},
+     {"motion.saverQ7In", "58.00", "s", 3801088},
+-    {"motion.saverQ7Whoosh", "928.04398", "u_per_s", 60820290},
++    {"motion.saverQ7Whoosh", "725.0", "u_per_s", 47513600},
+     {"motion.saverALength", "75.65", "s", 4957798},
+     {"motion.saverBLength", "73.78", "s", 4835246},
+     {"motion.saverDLength", "65.98", "s", 4324065},
+@@ -1855,60 +1855,60 @@ inline constexpr Token kTokens[] = {
+     {"motion.saverPass", "1.0", "s", 65536},
+     {"motion.saverTileTouch", "1.5", "s", 98304},
+     {"motion.saverOpenHold", "1.0", "s", 65536},
+-    {"saverD1Join", "759.61998", "u", 49782455},
+-    {"saverB4Period", "615.93599", "u", 40365981},
+-    {"saverS4Period", "1389.67997", "u", 91074067},
+-    {"saverE2Period", "1512.55997", "u", 99127130},
+-    {"saverF1Gap", "358.38799", "u", 23487315},
+-    {"saverF2Gap", "302.09199", "u", 19797901},
+-    {"saverK2Split", "93.796", "u", 6147015},
+-    {"saverK2Gap", "93.796", "u", 6147015},
+-    {"saverP2Split", "486.41199", "u", 31877496},
+-    {"saverP2Gap", "486.41199", "u", 31877496},
+-    {"saverH6Split", "273.00799", "u", 17891852},
+-    {"saverH6Gap", "273.00799", "u", 17891852},
+-    {"saverB3Split", "16.296", "u", 1067975},
+-    {"saverB3Gap", "13.588", "u", 890503},
+-    {"saverD3Split", "296.04799", "u", 19401801},
+-    {"saverD3Gap", "296.04799", "u", 19401801},
+-    {"saverF5Split", "295.31199", "u", 19353567},
+-    {"saverF5Gap", "295.31199", "u", 19353567},
+-    {"saverE3Gap", "337.91999", "u", 22145924},
+-    {"saverA3Split", "52.224", "u", 3422552},
+-    {"saverA3Gap", "77.636", "u", 5087953},
+-    {"saverA2Gap", "118.272", "u", 7751074},
+-    {"saverCrossGap", "3.272", "u", 214434},
+-    {"saverSlotGap", "0.892", "u", 58458},
++    {"saverD1Join", "593.5", "u", 38895616},
++    {"saverB4Period", "481.2", "u", 31535923},
++    {"saverS4Period", "1085.7", "u", 71152435},
++    {"saverE2Period", "1181.7", "u", 77443891},
++    {"saverF1Gap", "280.0", "u", 18350080},
++    {"saverF2Gap", "236.0", "u", 15466496},
++    {"saverK2Split", "73.3", "u", 4803789},
++    {"saverK2Gap", "73.3", "u", 4803789},
++    {"saverP2Split", "380.0", "u", 24903680},
++    {"saverP2Gap", "380.0", "u", 24903680},
++    {"saverH6Split", "213.3", "u", 13978829},
++    {"saverH6Gap", "213.3", "u", 13978829},
++    {"saverB3Split", "12.7", "u", 832307},
++    {"saverB3Gap", "10.6", "u", 694682},
++    {"saverD3Split", "231.3", "u", 15158477},
++    {"saverD3Gap", "231.3", "u", 15158477},
++    {"saverF5Split", "230.7", "u", 15119155},
++    {"saverF5Gap", "230.7", "u", 15119155},
++    {"saverE3Gap", "264", "u", 17301504},
++    {"saverA3Split", "40.8", "u", 2673869},
++    {"saverA3Gap", "60.7", "u", 3978035},
++    {"saverA2Gap", "92.4", "u", 6055526},
++    {"saverCrossGap", "2.6", "u", 170394},
++    {"saverSlotGap", "1.0", "u", 65536},
+     {"saverFitReach", "2.0", "u", 131072},
+-    {"saverTouch", "3.408", "u", 223347},
+-    {"saverTileTouch", "3.408", "u", 223347},
+-    {"saverPackGap", "0.3172", "u", 20788},
+-    {"saverF1Trail", "-1134.40398", "u", -74344299},
+-    {"saverF2Trail", "883.69998", "u", 57914162},
++    {"saverTouch", "2.7", "u", 176947},
++    {"saverTileTouch", "2.7", "u", 176947},
++    {"saverPackGap", "0.25", "u", 16384},
++    {"saverF1Trail", "-886.3", "u", -58084557},
++    {"saverF2Trail", "690.4", "u", 45246054},
+     {"motion.saverWhoosh", "285", "ms", 18677760},
+     {"motion.saverGapMin", "180", "ms", 11796480},
+     {"motion.saverGapMax", "1340", "ms", 87818240},
+     {"motion.saverGapMode", "600", "ms", 39321600},
+     {"motion.saverE1Entry", "420", "ms", 27525120},
+-    {"saverE1Shift", "70.02", "u", 4588831},
++    {"saverE1Shift", "54.7", "u", 3584819},
+     {"motion.saverE1Fade", "425", "ms", 27852800},
+     {"motion.saverA1Entry", "400", "ms", 26214400},
+-    {"saverA1Shift", "113.328", "u", 7427064},
++    {"saverA1Shift", "88.5", "u", 5799936},
+     {"motion.saverF1Entry", "245", "ms", 16056320},
+-    {"saverF1Shift", "255.57599", "u", 16749428},
++    {"saverF1Shift", "199.7", "u", 13087539},
+     {"motion.saverF2Entry", "245", "ms", 16056320},
+-    {"saverF2Shift", "343.46399", "u", 22509256},
++    {"saverF2Shift", "268.3", "u", 17583309},
+     {"motion.saverK1Entry", "290", "ms", 19005440},
+-    {"saverK1Shift", "74.764", "u", 4899734},
++    {"saverK1Shift", "58.4", "u", 3827302},
+     {"motion.saverK1Fade", "300", "ms", 19660800},
+     {"motion.saverP1Entry", "232", "ms", 15204352},
+-    {"saverP1Shift", "74.228", "u", 4864606},
++    {"saverP1Shift", "58.0", "u", 3801088},
+     {"motion.saverP1Fade", "230", "ms", 15073280},
+     {"motion.saverR1Entry", "284", "ms", 18612224},
+-    {"saverR1Shift", "24.376", "u", 1597506},
++    {"saverR1Shift", "19.1", "u", 1251738},
+     {"motion.saverH1Entry", "250", "ms", 16384000},
+-    {"saverH1Shift", "104.948", "u", 6877872},
+-    {"saverH1Roll", "225.056", "u", 14749270},
++    {"saverH1Shift", "82.0", "u", 5373952},
++    {"saverH1Roll", "175.8", "u", 11521229},
+     {"motion.saverH1Fade", "270", "ms", 17694720},
+     {"motion.saverFFade", "250", "ms", 16384000},
+     {"motion.saverNpHold", "5468", "ms", 358350848},
+@@ -1944,96 +1944,96 @@ inline constexpr Token kTokens[] = {
+     {"npT16BackY", "278", "u", 18219008},
+     {"motion.npT16PageZoom", "1.293", "ratio", 84738},
+     {"motion.npT16PageLead", "8", "ms", 524288},
+-    {"saver.aheadMs", "36.78001", "ms", 2410415},
+-    {"saverA1Across", "124.816", "u", 8179941},
+-    {"saverA2Across", "160.544", "u", 10521412},
+-    {"saverA3Across", "179.312", "u", 11751391},
+-    {"saverA4Across", "196.372", "u", 12869435},
+-    {"saverA5Across", "-87.136", "u", -5710545},
+-    {"saverA6Across", "-54.976", "u", -3602907},
+-    {"saverA7Across", "-104.028", "u", -6817579},
+-    {"saverA8Across", "216.16", "u", 14166262},
+-    {"saverB1Across", "204.088", "u", 13375111},
+-    {"saverB2Across", "53.96", "u", 3536323},
+-    {"saverB3Across", "16.396", "u", 1074528},
+-    {"saverB4Across", "-115.9", "u", -7595622},
+-    {"saverB5Across", "0.2", "u", 13107},
+-    {"saverB6Across", "-130.68", "u", -8564244},
+-    {"saverB7Across", "215.14", "u", 14099415},
+-    {"saverD1Across", "110.192", "u", 7221543},
+-    {"saverD2Across", "-33.156", "u", -2172912},
+-    {"saverD3Across", "-16.06", "u", -1052508},
+-    {"saverD4Across", "-68.248", "u", -4472701},
+-    {"saverD5Across", "241.652", "u", 15836905},
+-    {"saverD6Across", "199.78", "u", 13092782},
+-    {"saverE1Across", "296.11199", "u", 19405995},
+-    {"saverE2Across", "331.97599", "u", 21756378},
+-    {"saverE3Across", "103.648", "u", 6792675},
+-    {"saverE5Across", "86.952", "u", 5698486},
+-    {"saverF1Across", "-38.5", "u", -2523136},
+-    {"saverF2Across", "44.944", "u", 2945450},
+-    {"saverF3Across", "198.144", "u", 12985565},
+-    {"saverF4Across", "127.408", "u", 8349811},
+-    {"saverF5Across", "64.412", "u", 4221305},
+-    {"saverH1Across", "311.07199", "u", 20386414},
+-    {"saverH3Across", "46.08", "u", 3019899},
+-    {"saverH4Across", "307.19999", "u", 20132659},
+-    {"saverH5Across", "269.63599", "u", 17670864},
+-    {"saverH6Across", "308.93599", "u", 20246429},
+-    {"saverH7Across", "171.532", "u", 11241521},
+-    {"saverH8Across", "188.592", "u", 12359565},
+-    {"saverS1Across", "2.572", "u", 168559},
+-    {"saverS2Across", "38.4", "u", 2516582},
+-    {"saverS3Across", "289.66799", "u", 18983681},
+-    {"saverS4Across", "367.73999", "u", 24100208},
+-    {"saverS5Across", "43.508", "u", 2851340},
+-    {"saverS6Across", "256.01199", "u", 16778002},
+-    {"saverS7Across", "292.63999", "u", 19178454},
+-    {"saverK1Across", "298.68399", "u", 19574554},
+-    {"saverK2Across", "308.03599", "u", 20187447},
+-    {"saverK3Across", "272.04399", "u", 17828675},
+-    {"saverK4Across", "281.58799", "u", 18454151},
+-    {"saverK5Across", "64.848", "u", 4249879},
+-    {"saverK6Across", "179.212", "u", 11744838},
+-    {"saverP1Across", "224.456", "u", 14709948},
+-    {"saverP2Across", "211.568", "u", 13865320},
+-    {"saverP3Across", "192.9", "u", 12641894},
+-    {"saverP4Across", "138.24", "u", 9059697},
+-    {"saverP5Across", "39.3", "u", 2575565},
+-    {"saverR1Across", "208.496", "u", 13663994},
+-    {"saverR2Across", "256.01199", "u", 16778002},
+-    {"saverR3Across", "325.13199", "u", 21307850},
+-    {"saverR4Across", "483.67599", "u", 31698190},
+-    {"saverJ1Across", "204.388", "u", 13394772},
+-    {"saverJ2Across", "48.016", "u", 3146777},
+-    {"saverJ3Across", "-9.616", "u", -630194},
+-    {"saverJ4Across", "-94.196", "u", -6173229},
+-    {"saverJ5Across", "10.852", "u", 711197},
+-    {"saverJ6Across", "127.408", "u", 8349811},
+-    {"saverL1Across", "91.324", "u", 5985010},
+-    {"saverL2Across", "128.524", "u", 8422949},
+-    {"saverL3Across", "-35.828", "u", -2348024},
+-    {"saverL4Across", "-56.196", "u", -3682861},
+-    {"saverL5Across", "127.408", "u", 8349811},
+-    {"saverM1Across", "262.41999", "u", 17197956},
+-    {"saverM2Across", "299.91999", "u", 19655556},
+-    {"saverM3Across", "386.27199", "u", 25314721},
+-    {"saverM4Across", "135.268", "u", 8864924},
+-    {"saverM5Across", "114.9", "u", 7530086},
+-    {"saverM6Across", "114.9", "u", 7530086},
+-    {"saverN1Across", "296.11199", "u", 19405995},
+-    {"saverN2Across", "333.61199", "u", 21863595},
+-    {"saverN3Across", "353.91599", "u", 23194238},
+-    {"saverN4Across", "100.876", "u", 6611010},
+-    {"saverN5Across", "2.572", "u", 168559},
+-    {"saverN6Across", "40.036", "u", 2623799},
+-    {"saverQ1Across", "388.27199", "u", 25445793},
+-    {"saverQ2Across", "136.204", "u", 8926265},
+-    {"saverQ3Across", "98.704", "u", 6468665},
+-    {"saverQ4Across", "261.11999", "u", 17112760},
+-    {"saverQ5Across", "2.572", "u", 168559},
+-    {"saverQ6Across", "40.036", "u", 2623799},
+-    {"saverQ7Across", "261.11999", "u", 17112760},
++    {"saver.aheadMs", "9.6", "ms", 629146},
++    {"saverA1Across", "97.5", "u", 6389760},
++    {"saverA2Across", "125.4", "u", 8218214},
++    {"saverA3Across", "140.1", "u", 9181594},
++    {"saverA4Across", "153.4", "u", 10053222},
++    {"saverA5Across", "-86.7", "u", -5681971},
++    {"saverA6Across", "-24.4", "u", -1599078},
++    {"saverA7Across", "-62.7", "u", -4109107},
++    {"saverA8Across", "187.4", "u", 12281446},
++    {"saverB1Across", "159.5", "u", 10452992},
++    {"saverB2Across", "42.1", "u", 2759066},
++    {"saverB3Across", "12.8", "u", 838861},
++    {"saverB4Across", "-90.5", "u", -5931008},
++    {"saverB5Across", "0.1", "u", 6554},
++    {"saverB6Across", "-120.7", "u", -7910195},
++    {"saverB7Across", "168.1", "u", 11016602},
++    {"saverD1Across", "86.1", "u", 5642650},
++    {"saverD2Across", "-25.9", "u", -1697382},
++    {"saverD3Across", "-12.5", "u", -819200},
++    {"saverD4Across", "-53.3", "u", -3493069},
++    {"saverD5Across", "188.8", "u", 12373197},
++    {"saverD6Across", "156.1", "u", 10230170},
++    {"saverE1Across", "231.3", "u", 15158477},
++    {"saverE2Across", "259.3", "u", 16993485},
++    {"saverE3Across", "81", "u", 5308416},
++    {"saverE5Across", "67.9", "u", 4449894},
++    {"saverF1Across", "-30.1", "u", -1972634},
++    {"saverF2Across", "35.1", "u", 2300314},
++    {"saverF3Across", "154.8", "u", 10144973},
++    {"saverF4Across", "118.1", "u", 7739802},
++    {"saverF5Across", "50.3", "u", 3296461},
++    {"saverH1Across", "243", "u", 15925248},
++    {"saverH3Across", "36", "u", 2359296},
++    {"saverH4Across", "240.0", "u", 15728640},
++    {"saverH5Across", "210.7", "u", 13808435},
++    {"saverH6Across", "241.3", "u", 15813837},
++    {"saverH7Across", "134", "u", 8781824},
++    {"saverH8Across", "147.3", "u", 9653453},
++    {"saverS1Across", "2", "u", 131072},
++    {"saverS2Across", "30", "u", 1966080},
++    {"saverS3Across", "226.3", "u", 14830797},
++    {"saverS4Across", "287.3", "u", 18828493},
++    {"saverS5Across", "34", "u", 2228224},
++    {"saverS6Across", "200.0", "u", 13107200},
++    {"saverS7Across", "228.6", "u", 14981530},
++    {"saverK1Across", "233.3", "u", 15289549},
++    {"saverK2Across", "240.7", "u", 15774515},
++    {"saverK3Across", "212.3", "u", 13913293},
++    {"saverK4Across", "220.0", "u", 14417920},
++    {"saverK5Across", "50.7", "u", 3322675},
++    {"saverK6Across", "140.0", "u", 9175040},
++    {"saverP1Across", "175.3", "u", 11488461},
++    {"saverP2Across", "165.3", "u", 10833101},
++    {"saverP3Across", "150.7", "u", 9876275},
++    {"saverP4Across", "108.0", "u", 7077888},
++    {"saverP5Across", "30.7", "u", 2011955},
++    {"saverR1Across", "162.9", "u", 10675814},
++    {"saverR2Across", "200.0", "u", 13107200},
++    {"saverR3Across", "254.0", "u", 16646144},
++    {"saverR4Across", "377.8", "u", 24759501},
++    {"saverJ1Across", "159.7", "u", 10466099},
++    {"saverJ2Across", "37.5", "u", 2457600},
++    {"saverJ3Across", "-7.5", "u", -491520},
++    {"saverJ4Across", "-73.6", "u", -4823450},
++    {"saverJ5Across", "8.5", "u", 557056},
++    {"saverJ6Across", "118.1", "u", 7739802},
++    {"saverL1Across", "71.3", "u", 4672717},
++    {"saverL2Across", "100.4", "u", 6579814},
++    {"saverL3Across", "-28.0", "u", -1835008},
++    {"saverL4Across", "-43.9", "u", -2877030},
++    {"saverL5Across", "118.1", "u", 7739802},
++    {"saverM1Across", "205.0", "u", 13434880},
++    {"saverM2Across", "234.3", "u", 15355085},
++    {"saverM3Across", "301.8", "u", 19778765},
++    {"saverM4Across", "105.7", "u", 6927155},
++    {"saverM5Across", "89.8", "u", 5885133},
++    {"saverM6Across", "89.8", "u", 5885133},
++    {"saverN1Across", "231.3", "u", 15158477},
++    {"saverN2Across", "260.6", "u", 17078682},
++    {"saverN3Across", "276.5", "u", 18120704},
++    {"saverN4Across", "78.8", "u", 5164237},
++    {"saverN5Across", "2.0", "u", 131072},
++    {"saverN6Across", "31.3", "u", 2051277},
++    {"saverQ1Across", "303.3", "u", 19877069},
++    {"saverQ2Across", "106.4", "u", 6973030},
++    {"saverQ3Across", "77.1", "u", 5052826},
++    {"saverQ4Across", "204.0", "u", 13369344},
++    {"saverQ5Across", "2.0", "u", 131072},
++    {"saverQ6Across", "31.3", "u", 2051277},
++    {"saverQ7Across", "204.0", "u", 13369344},
+     {"motion.backdropFade", "2000", "ms", 131072000},
+     {"motion.lockCommit", "510", "ms", 33423360},
+     {"motion.lockSliverDelay", "232", "ms", 15204352},
+@@ -2121,12 +2121,12 @@ inline constexpr Token kTokens[] = {
+     {"homeRingHaloSpread", "5", "u", 327680},
+     {"homeRingHaloAlpha", "0.85", "alpha", 55706},
+     {"npSeekBandX0", "6.1", "u", 399770},
+-    {"npSeekBandX1", "172.688", "u", 11317281},
+-    {"npSeekBandBottom", "301.46599", "u", 19756875},
++    {"npSeekBandX1", "113.6", "u", 7444890},
++    {"npSeekBandBottom", "235.49", "u", 15433073},
+     {"npMarkHit", "54", "u", 3538944},
+     {"npLyricPitch", "31.2", "u", 2044723},
+-    {"npLyricBottom", "345.59999", "u", 22649241},
+-    {"lockLyricBaseline", "313.59999", "u", 20552089},
++    {"npLyricBottom", "256", "u", 16777216},
++    {"lockLyricBaseline", "224", "u", 14680064},
+     {"wifi.levelHigh", "-60", "dbm", -3932160},
+     {"wifi.levelMid", "-70", "dbm", -4587520},
+     {"gesture.swipe", "45", "u", 2949120},
+@@ -2142,60 +2142,60 @@ inline constexpr Token kTokens[] = {
+     {"backdrop.coverSigma", "6", "u", 393216},
+     {"backdrop.coverGrid", "0.25", "ratio", 16384},
+     {"npTimePairGap", "2", "u", 131072},
+-    {"homeMenuXLand", "0", "u", 0},
+-    {"homePitchLand", "0", "u", 0},
+-    {"homeFirstBaselineLand", "0", "u", 0},
+-    {"qpEdgeLand", "0", "u", 0},
+-    {"qpTileLand", "0", "u", 0},
+-    {"qpWLand", "0", "u", 0},
+-    {"gridXLand", "0", "u", 0},
+-    {"gridTileLand", "0", "u", 0},
+-    {"gridGapLand", "0", "u", 0},
+-    {"gridColsLand", "0", "count", 0},
+-    {"tileCellHLand", "0", "u", 0},
+-    {"jumpColsLand", "0", "count", 0},
+-    {"jumpGapLand", "0", "u", 0},
+-    {"jumpLeftLand", "0", "u", 0},
+-    {"jumpPitchLand", "0", "u", 0},
+-    {"jumpTopLand", "0", "u", 0},
+-    {"detailNameWLand", "0", "u", 0},
+-    {"detailRingTopLand", "0", "u", 0},
+-    {"detailListXLand", "0", "u", 0},
+-    {"detailLabelXLand", "0", "u", 0},
+-    {"detailLabelBaselineLand", "0", "u", 0},
+-    {"detailRowsTopLand", "0", "u", 0},
+-    {"albumArtTopLand", "0", "u", 0},
+-    {"albumTextXLand", "0", "u", 0},
+-    {"albumArtistBaselineLand", "0", "u", 0},
+-    {"albumTitleBaselineLand", "0", "u", 0},
+-    {"albumRowsXLand", "0", "u", 0},
+-    {"albumRowsTopLand", "0", "u", 0},
+-    {"npArtLand", "0", "u", 0},
+-    {"npArtXLand", "0", "u", 0},
+-    {"npArtTopLand", "0", "u", 0},
+-    {"npProgressYLand", "0", "u", 0},
+-    {"npTimeBaselineLand", "0", "u", 0},
+-    {"npTextXLand", "0", "u", 0},
+-    {"npArtistYLand", "0", "u", 0},
+-    {"npAlbumYLand", "0", "u", 0},
+-    {"npTitleYLand", "0", "u", 0},
+-    {"npNextBaselineLand", "0", "u", 0},
+-    {"npNextIndentLand", "0", "u", 0},
+-    {"npNextLinePitchLand", "0", "u", 0},
+-    {"npNextCountLand", "0", "count", 0},
+-    {"npRingYLand", "0", "u", 0},
+-    {"npRingCx0Land", "0", "u", 0},
+-    {"npRingCx1Land", "0", "u", 0},
+-    {"npRingCx2Land", "0", "u", 0},
+-    {"npLyricTopLand", "0", "u", 0},
+-    {"npLyricBottomLand", "0", "u", 0},
+-    {"vol.ringYLand", "0", "u", 0},
+-    {"vol.minusYLand", "0", "u", 0},
+-    {"homeWatermarkBaselineLand", "0", "u", 0},
+-    {"npFromBaselineLand", "0", "u", 0},
+-    {"npSeekBandX0Land", "0", "u", 0},
+-    {"npSeekBandX1Land", "0", "u", 0},
+-    {"npSeekBandBottomLand", "0", "u", 0},
++    {"homeMenuXLand", "240", "u", 15728640},
++    {"homePitchLand", "48", "u", 3145728},
++    {"homeFirstBaselineLand", "48", "u", 3145728},
++    {"qpEdgeLand", "60", "u", 3932160},
++    {"qpTileLand", "77", "u", 5046272},
++    {"qpWLand", "216", "u", 14155776},
++    {"gridXLand", "20", "u", 1310720},
++    {"gridTileLand", "60", "u", 3932160},
++    {"gridGapLand", "12", "u", 786432},
++    {"gridColsLand", "6", "count", 393216},
++    {"tileCellHLand", "84", "u", 5505024},
++    {"jumpColsLand", "9", "count", 589824},
++    {"jumpGapLand", "8", "u", 524288},
++    {"jumpLeftLand", "16", "u", 1048576},
++    {"jumpPitchLand", "50.66667", "u", 3320491},
++    {"jumpTopLand", "57.33333", "u", 3757397},
++    {"detailNameWLand", "180", "u", 11796480},
++    {"detailRingTopLand", "150", "u", 9830400},
++    {"detailListXLand", "196", "u", 12845056},
++    {"detailLabelXLand", "216", "u", 14155776},
++    {"detailLabelBaselineLand", "103.6", "u", 6789530},
++    {"detailRowsTopLand", "115.6", "u", 7575962},
++    {"albumArtTopLand", "98", "u", 6422528},
++    {"albumTextXLand", "216", "u", 14155776},
++    {"albumArtistBaselineLand", "60", "u", 3932160},
++    {"albumTitleBaselineLand", "84", "u", 5505024},
++    {"albumRowsXLand", "196", "u", 12845056},
++    {"albumRowsTopLand", "98", "u", 6422528},
++    {"npArtLand", "168", "u", 11010048},
++    {"npArtXLand", "16", "u", 1048576},
++    {"npArtTopLand", "72", "u", 4718592},
++    {"npProgressYLand", "248", "u", 16252928},
++    {"npTimeBaselineLand", "14", "u", 917504},
++    {"npTextXLand", "216", "u", 14155776},
++    {"npArtistYLand", "60", "u", 3932160},
++    {"npAlbumYLand", "84", "u", 5505024},
++    {"npTitleYLand", "116", "u", 7602176},
++    {"npNextBaselineLand", "140", "u", 9175040},
++    {"npNextIndentLand", "40", "u", 2621440},
++    {"npNextLinePitchLand", "18", "u", 1179648},
++    {"npNextCountLand", "3", "count", 196608},
++    {"npRingYLand", "320", "u", 20971520},
++    {"npRingCx0Land", "248.24", "u", 16268657},
++    {"npRingCx1Land", "340", "u", 22282240},
++    {"npRingCx2Land", "431.76", "u", 28295823},
++    {"npLyricTopLand", "60", "u", 3932160},
++    {"npLyricBottomLand", "176", "u", 11534336},
++    {"vol.ringYLand", "162", "u", 10616832},
++    {"vol.minusYLand", "279", "u", 18284544},
++    {"homeWatermarkBaselineLand", "344", "u", 22544384},
++    {"npFromBaselineLand", "39", "u", 2555904},
++    {"npSeekBandX0Land", "8", "u", 524288},
++    {"npSeekBandX1Land", "192", "u", 12582912},
++    {"npSeekBandBottomLand", "267.8", "u", 17550541},
+ };
+ inline constexpr int kTokenCount = 2185;
+ 
+diff --git a/player/ui/tokens-rpi.txt b/player/ui/tokens-rpi.txt
+index 8862a8fa..10b7f47e 100644
+--- a/player/ui/tokens-rpi.txt
++++ b/player/ui/tokens-rpi.txt
+@@ -1,13 +1,13 @@
+-u 2.5 px_per_u
+-canvasW 240 u
+-canvasH 409.6 u
+-minTextPx 20 px
++u 1.6666667 px_per_u
++canvasW 614.4 u
++canvasH 360 u
++minTextPx 14 px
+ minStemPx 0 px
+ textCoverGamma 1.0 ratio
+ fontHanEm 0.958 ratio
+ fontHanRise 0.026 em
+ fontHanMinPx 0 px
+-formLand 0 count
++formLand 1 count
+ saverCjkEm 0.80 ratio
+ saverCjkRise 0.028 em
+ saverHalfRise 0.037 em
+@@ -242,7 +242,7 @@ type.volSeek.alpha 1.0 alpha
+ type.saverClock.size 50 u
+ type.saverClock.style Light style
+ type.saverClock.alpha 1.0 alpha
+-type.saverFourth.size 112.628 u
++type.saverFourth.size 88.0 u
+ type.saverFourth.style SemiLight style
+ type.saverFourth.case upper case
+ type.saverFourth.alpha 1.0 alpha
+@@ -604,16 +604,16 @@ homePitch 55 u
+ homeFirstBaseline 100.6 u
+ homeSubtitleX 11.1 u
+ homeSubtitleDrop 3.5 u
+-homeSubtitleTailDrop 11.3 u
+-homeWatermarkBaseline 393.59999 u
++homeSubtitleTailDrop 3.5 u
++homeWatermarkBaseline 304 u
+ qpPeekScale 0.30 ratio
+ qpPeekX -3.3 u
+ qpPeekY 165.1 u
+ qpPeekAlpha 0.4 alpha
+ headerBand 70 u
+ headerXHeightBottom 66 u
+-pivotTop 63 u
+-pivotBottom 92.5 u
++pivotTop 58 u
++pivotBottom 86 u
+ pivotBaseline 79 u
+ pivotGap 6.6 u
+ pivotActiveGap 7.7 u
+@@ -621,10 +621,10 @@ pivotLeadGap 22 u
+ contentTop 98 u
+ page.headerX -22 u
+ page.headerBaseline 52 u
+-page.pivotBaseline 85.5 u
+-page.contentTop 120 u
+-page.listClipDrop 22.53199 u
+-page.countBaseline 85.5 u
++page.pivotBaseline 79 u
++page.contentTop 98 u
++page.listClipDrop 15.8 u
++page.countBaseline 79 u
+ page.albumHeaderX -28 u
+ page.settingsHeaderX -17.3 u
+ page.settingsHeaderAlpha 0.64 alpha
+@@ -674,15 +674,15 @@ songSubDrop 14.5 u
+ rowSong 53.2 u
+ detailRow 124 u
+ detailNameDrop 15 u
+-detailNameBaseline 96.5 u
+-detailRingTop 118.5 u
++detailNameBaseline 90 u
++detailRingTop 112 u
+ detailRing 32 u
+ detailRingGap 25 u
+ detailRingCount 3 count
+ detailRingInset 8 u
+ detailLabelDrop 12 u
+-detailLabelBaseline 195.5 u
+-detailRowsTop 202.5 u
++detailLabelBaseline 189 u
++detailRowsTop 196 u
+ detailTextX 144 u
+ detailTitleDrop 28 u
+ detailTitlePitch 15 u
+@@ -724,7 +724,7 @@ settingsValueFocused 0.85 alpha
+ settingsValueDim 0.4 alpha
+ eqValueGap 8 u
+ queueCountBaseline 79 u
+-queueRowsTop 120 u
++queueRowsTop 98 u
+ backRing 64 u
+ backRingStroke 4 u
+ backRingX -6 u
+@@ -740,19 +740,19 @@ flingStop 1 u_per_s
+ flingMin 50 u_per_s
+ npTextTop 86 u
+ npAlbumBaseline 110 u
+-npArtistY 96.07999 u
+-npAlbumY 120.28799 u
+-npFromBaseline 76.07999 u
+-npArtTop 125.58799 u
+-npArt 150.588 u
+-npProgressY 276.17599 u
++npArtistY 88 u
++npAlbumY 113.4 u
++npFromBaseline 68 u
++npArtTop 118.7 u
++npArt 91.5 u
++npProgressY 210.5 u
+ npProgressThick 2 u
+ npTimeDrop 14 u
+ npBarHeight 2.91 u
+ npBarGap 0.88 u
+ npBarTrack 0.15 alpha
+ npTimeBaseline 15.9 u
+-npTitleY 315.67599 u
++npTitleY 249.7 u
+ npTextX 14.3 u
+ npArtX 14.1 u
+ npTextRight 221.5 u
+@@ -760,16 +760,16 @@ npNextIndent 35.7 u
+ npNextPitch 18 u
+ npNextDrop 15.2 u
+ npNextLinePitch 11.8 u
+-npNextCount 3 count
+-npNextNavCount 2 count
++npNextCount 1 count
++npNextNavCount 0 count
+ npRing 29.7 u
+ npRingStroke 2.5 u
+ npRepeatOne 20 u
+ npRepeatOneR 15.5 u
+ npRepeatOneAt 317 deg
+ npRepeatOneSweep 270 deg
+-npRingY 381.39999 u
+-npRingNavY 370.74999 u
++npRingY 291.8 u
++npRingNavY 281.15 u
+ npRingX0 31.2 u
+ npRingX1 120 u
+ npRingX2 208.8 u
+@@ -794,24 +794,24 @@ statusGap 8 u
+ npStatusHeight 11.5 u
+ npStatusTop 5.9 u
+ npStatusRight 13.7 u
+-npStatusGap 7.1 u
++npStatusGap 6.4 u
+ npStatusText 11.3 u
+ npStatusBatteryW 18.1 u
+ npStatusBatteryH 7.7 u
+ npStatusBatteryNub 1.8 u
+-npStatusBatteryNubH 3.54 u
++npStatusBatteryNubH 3.85 u
+ statusBatteryX 6 box
+ statusBatteryY 12 box
+ statusBatteryW 16 box
+ statusBatteryH 8 box
+ saverArt 56 u
+ saverBottomMargin 24 u
+-saverFourthBaseline 414.71999 u
++saverFourthBaseline 324.0 u
+ saverAlbumPitch 16 u
+ saverClockBaseline 51 u
+ lockArt 56 u
+-lockBtGlyph 21.36 u
+-lockArtY 329.59999 u
++lockBtGlyph 47 u
++lockArtY 240 u
+ lockTextX 80 u
+ lockTitleDrop 22.4 u
+ lockArtistPitch 20 u
+@@ -850,7 +850,7 @@ kb.fieldH 37 u
+ kb.fieldText 24.3 u
+ kb.cursorW 2 u
+ kb.keyW 50.5 u
+-kb.keyH 81.65 u
++kb.keyH 59.25 u
+ kb.top 61 u
+ kb.toggleLandW 51 u
+ kb.coverHalf 28 u
+@@ -862,13 +862,13 @@ ringStrokeIdle 3 u
+ ringArcStart -90 deg
+ overlayPlusY 72 u
+ overlayAnchorH 480 u
+-overlayAnchorScale 0.85333 ratio
+-overlayRingY 184.32 u
+-overlayMinusY 317.43999 u
++overlayAnchorScale 0.6667 ratio
++overlayRingY 144 u
++overlayMinusY 248 u
+ overlayLabelDrop 8 u
+ overlayBottomMargin 24 u
+ overlayTextPitch 18 u
+-overlayTitleBottom 385.59999 u
++overlayTitleBottom 296 u
+ overlayLit 1.0 alpha
+ overlayDim 0.4 alpha
+ vol.ring 76.8 u
+@@ -889,28 +889,28 @@ pressGlowAlpha 0.75 alpha
+ homeGlowDilate 1.67 u
+ homeGlow 2.67 u
+ homeGlowAlpha 0.65 alpha
+-tileGlowDilate 5.36 u
++tileGlowDilate 5 u
+ tileGlow 6 u
+-tileGlowAlpha 0.936 alpha
++tileGlowAlpha 0.9 alpha
+ vol.discAlpha 0.47 ratio
+ vol.number 76 u
+ vol.label 9.0 u
+-vol.labelY 347.13599 u
++vol.labelY 271.2 u
+ vol.exit 12.4 u
+-vol.plusY 72.292 u
+-vol.numberY 82.744 u
++vol.plusY 56.5 u
++vol.numberY 64.6 u
+ vol.numberX 11.9 u
+ vol.numberClear 3.5 u
+-vol.ringY 203.988 u
+-vol.minusY 337.41999 u
+-vol.slideStride 66.06449 u
++vol.ringY 159.4 u
++vol.minusY 263.6 u
++vol.slideStride 51.6129 u
+ vol.tilt 14 deg
+ vol.tiltReach 88 u
+ vol.exitX 25.2 u
+-vol.exitY 8.416 u
++vol.exitY 6.6 u
+ vol.textX 6.4 u
+-vol.textY 375.78399 u
+-vol.textGap 18 u
++vol.textY 290.8 u
++vol.textGap 16.45 u
+ vol.textPitch 18.6 u
+ vol.textClip 0.8 u
+ vol.textClear 3.5 u
+@@ -941,8 +941,8 @@ qpPlayGap 52.4 u
+ homeBarX 44 u
+ homeBarTop 27.79 u
+ homeBarH 37.59 u
+-focusBandBottom 369.59999 u
+-motion.perspective 552 u
++focusBandBottom 280 u
++motion.perspective 1104 u
+ motion.homeEnter 220 ms
+ motion.homeEnterPeek 420 ms
+ motion.homeEnterStagger 20 ms
+@@ -972,7 +972,7 @@ motion.t2BaseDelay 0 ms
+ motion.t2Base 435 ms
+ motion.t2Peek 200 ms
+ motion.t2PivotX 189 u
+-motion.t2PivotY 163.8 u
++motion.t2PivotY 157.3 u
+ motion.t2GroundDelay 300 ms
+ motion.t2Ground 67 ms
+ motion.t2ContentDelay 595 ms
+@@ -1026,7 +1026,7 @@ motion.t3cFade 100 ms
+ motion.t3cBackDelay 300 ms
+ motion.t3cBack 167 ms
+ motion.wordForm morph mode
+-motion.wordSample nearest mode
++motion.wordSample linear mode
+ motion.slices 2 count
+ motion.slicesAlbums 2 count
+ motion.slicesSettings 2 count
+@@ -1069,17 +1069,17 @@ motion.t8PeekD 1042.6 u
+ motion.t8PeekEye 52 u
+ motion.t7Fade 333 ms
+ motion.t7Rest 350 ms
+-motion.t7PlaneAngle 39.9 deg
+-motion.t7PlaneHold 386 ms
+-motion.t7PlaneLand 758 ms
+-motion.t7SlideX -170.6 u
+-motion.t7SlideHold 311 ms
+-motion.t7SlideLand 578 ms
+-motion.t7HingeFrom -58.5 u
+-motion.t7HingeHold 452 ms
+-motion.t7HingeLand 655 ms
+-motion.t7HingeTo 94.9 u
+-motion.t7EyeY 0.4903 ratio
++motion.t7PlaneAngle 47.6 deg
++motion.t7PlaneHold 356 ms
++motion.t7PlaneLand 748 ms
++motion.t7SlideX -157.0 u
++motion.t7SlideHold 231 ms
++motion.t7SlideLand 639 ms
++motion.t7HingeFrom -91.0 u
++motion.t7HingeHold 576 ms
++motion.t7HingeLand 711 ms
++motion.t7HingeTo 45.8 u
++motion.t7EyeY 0.5125 ratio
+ motion.t7EyeX 0.5 ratio
+ motion.t7Persp 768 u
+ motion.t7PaneD 950 u
+@@ -1165,7 +1165,7 @@ motion.swivelIn 350 ms
+ motion.swivelOut 250 ms
+ motion.swivelAngle 30 deg
+ motion.swivelDim 0.4 alpha
+-motion.swivelHingeY 204.79999 u
++motion.swivelHingeY 160 u
+ motion.jumpPageOut 150 ms
+ motion.jumpInDelay 6 ms
+ motion.jumpRiseIn 166 ms
+@@ -1288,7 +1288,7 @@ motion.listChangeShift -41 u
+ motion.saverWordDelayMin 570 ms
+ motion.saverWordDelayMax 1420 ms
+ motion.saverWordEntry 450 ms
+-motion.saverWordEntryShift 85.316 u
++motion.saverWordEntryShift 66.7 u
+ motion.saverWordFadeIn 425 ms
+ mvLyric 24 u
+ mvChorus 30 u
+@@ -1512,317 +1512,317 @@ mvLeakY 0.35 ratio
+ mvSubject 2 count
+ mvBandCol 2 count
+ mvCardGap 0.25 ratio
+-saverGiant 273.90799 u
+-saverGiantDigits 176.64 u
+-saverGiantCjk 174.068 u
+-saverLarge 116.036 u
+-saverLargeBlack 118.608 u
+-saverLargeCjk 66.548 u
+-saverDigits 71.692 u
+-saverRow 48.216 u
+-saverRowE 48.652 u
+-saverSmall 24.34 u
+-saverSmallE 25.276 u
+-saverB1Size 218.448 u
+-saverD4Size 264.52799 u
+-saverF2Size 113.328 u
+-saverS1Size 42.672 u
+-saverS4Size 101.276 u
+-saverS5Size 54.896 u
+-saverTileA5 171.332 u
+-saverTileB5 120.308 u
+-saverTileB7 121.144 u
+-saverTileD5 127.988 u
+-saverTileD6 121.144 u
+-saverTileE5 52.46 u
+-saverTileE5Tall 53.024 u
+-saverTileF4 87.888 u
+-saverTileH1 209.496 u
+-saverTileH7 130.16 u
+-saverTileS3 134.768 u
+-saverTileS 52.46 u
+-saverTileM 87.888 u
+-saverTileL 121.644 u
+-saverTileK3 210.768 u
+-saverTileK6 80.208 u
+-saverTileP4 96.432 u
+-saverTileR4 168.124 u
+-saverTileS6 51.188 u
+-saverR1Size 74.328 u
+-saverR3Size 96.368 u
+-motion.saverA1Speed -23.876 u_per_s
++saverGiant 214 u
++saverGiantDigits 138 u
++saverGiantCjk 136 u
++saverLarge 90.7 u
++saverLargeBlack 92.7 u
++saverLargeCjk 52 u
++saverDigits 56 u
++saverRow 37.7 u
++saverRowE 38 u
++saverSmall 19 u
++saverSmallE 19.7 u
++saverB1Size 170.7 u
++saverD4Size 206.7 u
++saverF2Size 88.5 u
++saverS1Size 33.3 u
++saverS4Size 79.1 u
++saverS5Size 42.9 u
++saverTileA5 133.9 u
++saverTileB5 94 u
++saverTileB7 94.7 u
++saverTileD5 100 u
++saverTileD6 94.7 u
++saverTileE5 41 u
++saverTileE5Tall 41.4 u
++saverTileF4 68.7 u
++saverTileH1 163.7 u
++saverTileH7 101.7 u
++saverTileS3 105.3 u
++saverTileS 41 u
++saverTileM 68.7 u
++saverTileL 95 u
++saverTileK3 164.7 u
++saverTileK6 62.7 u
++saverTileP4 75.3 u
++saverTileR4 131.3 u
++saverTileS6 40.0 u
++saverR1Size 58.1 u
++saverR3Size 75.3 u
++motion.saverA1Speed -18.7 u_per_s
+ motion.saverA1In 0 s
+-motion.saverA1Whoosh 1790.73996 u_per_s
+-motion.saverA2Speed 18.232 u_per_s
++motion.saverA1Whoosh 1399.0 u_per_s
++motion.saverA2Speed 14.2 u_per_s
+ motion.saverA2In 2.20 s
+-motion.saverA2Whoosh 1283.85997 u_per_s
+-motion.saverA3Speed -28.484 u_per_s
++motion.saverA2Whoosh 1003.0 u_per_s
++motion.saverA3Speed -22.2 u_per_s
+ motion.saverA3In 9.24 s
+-motion.saverA3Whoosh 1145.61998 u_per_s
+-motion.saverA4Speed -10.552 u_per_s
++motion.saverA3Whoosh 895.0 u_per_s
++motion.saverA4Speed -8.3 u_per_s
+ motion.saverA4In 46.30 s
+-motion.saverA4Whoosh 915.21998 u_per_s
+-motion.saverA5Speed -18.632 u_per_s
++motion.saverA4Whoosh 715.0 u_per_s
++motion.saverA5Speed -14.55 u_per_s
+ motion.saverA5In 39.83 s
+-motion.saverA5Whoosh 1432.35197 u_per_s
+-motion.saverA6Speed 8.18 u_per_s
++motion.saverA5Whoosh 1119.0 u_per_s
++motion.saverA6Speed 6.4 u_per_s
+ motion.saverA6In 57.6 s
+-motion.saverA6Whoosh 1537.23597 u_per_s
+-motion.saverA7Speed 12.288 u_per_s
++motion.saverA6Whoosh 1201.0 u_per_s
++motion.saverA7Speed 9.6 u_per_s
+ motion.saverA7In 62.68 s
+-motion.saverA7Whoosh 1228.79997 u_per_s
+-motion.saverA8Speed -30.82 u_per_s
++motion.saverA7Whoosh 960.0 u_per_s
++motion.saverA8Speed -24.1 u_per_s
+ motion.saverA8In 3.22 s
+-motion.saverA8Whoosh 1537.23597 u_per_s
+-motion.saverB1Speed 20.568 u_per_s
++motion.saverA8Whoosh 1201.0 u_per_s
++motion.saverB1Speed 16.1 u_per_s
+ motion.saverB1In 2.357 s
+-motion.saverB1Whoosh 1534.76397 u_per_s
+-motion.saverB2Speed -22.304 u_per_s
++motion.saverB1Whoosh 1199.0 u_per_s
++motion.saverB2Speed -17.4 u_per_s
+ motion.saverB2In 7.357 s
+-motion.saverB2Whoosh 1125.15198 u_per_s
+-motion.saverB3Speed 27.448 u_per_s
+-motion.saverB3In 57.60876 s
+-motion.saverB3Whoosh 899.85998 u_per_s
+-motion.saverB4Speed -18.132 u_per_s
++motion.saverB2Whoosh 879.0 u_per_s
++motion.saverB3Speed 21.4 u_per_s
++motion.saverB3In 57.646 s
++motion.saverB3Whoosh 703.0 u_per_s
++motion.saverB4Speed -14.2 u_per_s
+ motion.saverB4In 29.357 s
+-motion.saverB4Whoosh 719.34799 u_per_s
+-motion.saverB5Speed -26.412 u_per_s
++motion.saverB4Whoosh 562.0 u_per_s
++motion.saverB5Speed -20.6 u_per_s
+ motion.saverB5In 49.64 s
+-motion.saverB5Whoosh 899.85998 u_per_s
+-motion.saverB6Speed 13.624 u_per_s
++motion.saverB5Whoosh 703.0 u_per_s
++motion.saverB6Speed 10.6 u_per_s
+ motion.saverB6In 12.357 s
+-motion.saverB6Whoosh 719.34799 u_per_s
+-motion.saverB7Speed 43.944 u_per_s
++motion.saverB6Whoosh 562.0 u_per_s
++motion.saverB7Speed 34.3 u_per_s
+ motion.saverB7In 0 s
+-motion.saverB7Whoosh 899.85998 u_per_s
+-motion.saverD1Speed -29.584 u_per_s
+-motion.saverD1In -0.26804 s
+-motion.saverD1Whoosh 2613.77195 u_per_s
+-motion.saverD2Speed -38 u_per_s
++motion.saverB7Whoosh 703.0 u_per_s
++motion.saverD1Speed -23.1 u_per_s
++motion.saverD1In 0.701 s
++motion.saverD1Whoosh 2042.0 u_per_s
++motion.saverD2Speed -29.7 u_per_s
+ motion.saverD2In 32.441 s
+-motion.saverD2Whoosh 1176.33998 u_per_s
+-motion.saverD3Speed 33.892 u_per_s
+-motion.saverD3In 18.32856 s
+-motion.saverD3Whoosh 935.72398 u_per_s
+-motion.saverD4Speed 25.712 u_per_s
++motion.saverD2Whoosh 919.0 u_per_s
++motion.saverD3Speed 26.5 u_per_s
++motion.saverD3In 18.318 s
++motion.saverD3Whoosh 731.0 u_per_s
++motion.saverD4Speed 20.1 u_per_s
+ motion.saverD4In 41.441 s
+-motion.saverD4Whoosh 3114.20794 u_per_s
+-motion.saverD5Speed 21.604 u_per_s
++motion.saverD4Whoosh 2433.0 u_per_s
++motion.saverD5Speed 16.9 u_per_s
+ motion.saverD5In 43.441 s
+-motion.saverD5Whoosh 1895.02396 u_per_s
+-motion.saverD6Speed 26.948 u_per_s
+-motion.saverD6In 13.3356 s
+-motion.saverD6Whoosh 1895.02396 u_per_s
+-motion.saverE1Speed -36.364 u_per_s
++motion.saverD5Whoosh 1480.5 u_per_s
++motion.saverD6Speed 21.1 u_per_s
++motion.saverD6In 13.95 s
++motion.saverD6Whoosh 1480.5 u_per_s
++motion.saverE1Speed -28.4 u_per_s
+ motion.saverE1In 0 s
+-motion.saverE1Whoosh 761.61998 u_per_s
+-motion.saverE2Speed 35.628 u_per_s
++motion.saverE1Whoosh 595.0 u_per_s
++motion.saverE2Speed 27.8 u_per_s
+ motion.saverE2In 1.96 s
+-motion.saverE2Whoosh 1447.71197 u_per_s
+-motion.saverE3Speed 15.024 u_per_s
++motion.saverE2Whoosh 1131.0 u_per_s
++motion.saverE3Speed 11.7 u_per_s
+ motion.saverE3In 4.64 s
+-motion.saverE3Whoosh 782.12398 u_per_s
+-motion.saverE4Speed -24.476 u_per_s
++motion.saverE3Whoosh 611.0 u_per_s
++motion.saverE4Speed -19.1 u_per_s
+ motion.saverE4In 12.64 s
+-motion.saverE4Whoosh 1294.11197 u_per_s
+-motion.saverE5Speed -19.168 u_per_s
++motion.saverE4Whoosh 1011.0 u_per_s
++motion.saverE5Speed -15 u_per_s
+ motion.saverE5In 38.24 s
+-motion.saverE5Whoosh 1034.22798 u_per_s
++motion.saverE5Whoosh 808.0 u_per_s
+ motion.saverE5On 38.39 s
+ motion.saverE5Off 52.92 s
+-motion.saverF1Speed 32.156 u_per_s
++motion.saverF1Speed 25.1 u_per_s
+ motion.saverF1In 0 s
+-motion.saverF1Whoosh 1560.33997 u_per_s
+-motion.saverF2Speed -24.376 u_per_s
++motion.saverF1Whoosh 1219.0 u_per_s
++motion.saverF2Speed -19.1 u_per_s
+ motion.saverF2In 0 s
+-motion.saverF2Whoosh 2590.73195 u_per_s
+-motion.saverF3Speed -17.996 u_per_s
+-motion.saverF3In 37.77896 s
+-motion.saverF3Whoosh 2071.66396 u_per_s
+-motion.saverF4Speed 21.64 u_per_s
++motion.saverF2Whoosh 2024.0 u_per_s
++motion.saverF3Speed -14.1 u_per_s
++motion.saverF3In 37.64 s
++motion.saverF3Whoosh 1618.5 u_per_s
++motion.saverF4Speed 16.9 u_per_s
+ motion.saverF4In 27.45 s
+-motion.saverF4Whoosh 2071.66396 u_per_s
+-motion.saverF5Speed 28.048 u_per_s
+-motion.saverF5In 35.21948 s
+-motion.saverF5Whoosh 2071.66396 u_per_s
+-motion.saverH1Speed -28.348 u_per_s
++motion.saverF4Whoosh 1618.5 u_per_s
++motion.saverF5Speed 21.9 u_per_s
++motion.saverF5In 35.183 s
++motion.saverF5Whoosh 1618.5 u_per_s
++motion.saverH1Speed -22.1 u_per_s
+ motion.saverH1In 0 s
+-motion.saverH1Whoosh 1660.17997 u_per_s
+-motion.saverH3Speed -32.356 u_per_s
++motion.saverH1Whoosh 1297.0 u_per_s
++motion.saverH3Speed -25.3 u_per_s
+ motion.saverH3In 9.34 s
+-motion.saverH3Whoosh 1327.40397 u_per_s
+-motion.saverH4Speed -36.628 u_per_s
++motion.saverH3Whoosh 1037.0 u_per_s
++motion.saverH4Speed -28.6 u_per_s
+ motion.saverH4In 0.60 s
+-motion.saverH4Whoosh 2076.17196 u_per_s
+-motion.saverH5Speed -43.808 u_per_s
++motion.saverH4Whoosh 1622.0 u_per_s
++motion.saverH5Speed -34.2 u_per_s
+ motion.saverH5In 34.34 s
+-motion.saverH5Whoosh 2595.83995 u_per_s
+-motion.saverH6Speed 27.784 u_per_s
++motion.saverH5Whoosh 2028.0 u_per_s
++motion.saverH6Speed 21.7 u_per_s
+ motion.saverH6In 11.91 s
+-motion.saverH6Whoosh 1660.17997 u_per_s
+-motion.saverH7Speed 13.724 u_per_s
++motion.saverH6Whoosh 1297.0 u_per_s
++motion.saverH7Speed 10.8 u_per_s
+ motion.saverH7In 36.34 s
+-motion.saverH7Whoosh 2076.17196 u_per_s
+-motion.saverH8Speed -24.176 u_per_s
++motion.saverH7Whoosh 1622.0 u_per_s
++motion.saverH8Speed -18.9 u_per_s
+ motion.saverH8In 35.15 s
+-motion.saverH8Whoosh 1061.13998 u_per_s
+-motion.saverS1Speed 40.336 u_per_s
++motion.saverH8Whoosh 829.0 u_per_s
++motion.saverS1Speed 31.5 u_per_s
+ motion.saverS1In 0 s
+-motion.saverS1Whoosh 1319.72397 u_per_s
+-motion.saverS2Speed -43.308 u_per_s
++motion.saverS1Whoosh 1031.0 u_per_s
++motion.saverS2Speed -33.9 u_per_s
+ motion.saverS2In 0 s
+-motion.saverS2Whoosh 1319.72397 u_per_s
+-motion.saverS3Speed 37.6 u_per_s
++motion.saverS2Whoosh 1031.0 u_per_s
++motion.saverS3Speed 29.4 u_per_s
+ motion.saverS3In 9.34 s
+-motion.saverS3Whoosh 1319.72397 u_per_s
+-motion.saverS4Speed -48.516 u_per_s
++motion.saverS3Whoosh 1031.0 u_per_s
++motion.saverS4Speed -37.9 u_per_s
+ motion.saverS4In 11.4 s
+-motion.saverS4Whoosh 1319.72397 u_per_s
+-motion.saverS5Speed -42.308 u_per_s
++motion.saverS4Whoosh 1031.0 u_per_s
++motion.saverS5Speed -33.1 u_per_s
+ motion.saverS5In 19.4 s
+-motion.saverS5Whoosh 1054.73198 u_per_s
+-motion.saverS6Speed -13.724 u_per_s
++motion.saverS5Whoosh 824.0 u_per_s
++motion.saverS6Speed -10.7 u_per_s
+ motion.saverS6In 34.4 s
+-motion.saverS6Whoosh 1649.96397 u_per_s
+-motion.saverS7Speed 22.94 u_per_s
++motion.saverS6Whoosh 1289.0 u_per_s
++motion.saverS7Speed 17.9 u_per_s
+ motion.saverS7In 28.9 s
+-motion.saverS7Whoosh 1054.73198 u_per_s
+-motion.saverK1Speed -34.392 u_per_s
++motion.saverS7Whoosh 824.0 u_per_s
++motion.saverK1Speed -26.9 u_per_s
+ motion.saverK1In 0.30 s
+-motion.saverK1Whoosh 792.33998 u_per_s
+-motion.saverK2Speed 24.676 u_per_s
++motion.saverK1Whoosh 619.0 u_per_s
++motion.saverK2Speed 19.3 u_per_s
+ motion.saverK2In 0 s
+-motion.saverK2Whoosh 838.41998 u_per_s
+-saverK2Roll 155.536 u
+-motion.saverK3Speed -23.54 u_per_s
++motion.saverK2Whoosh 655.0 u_per_s
++saverK2Roll 121.5 u
++motion.saverK3Speed -18.4 u_per_s
+ motion.saverK3In 1.10 s
+-motion.saverK3Whoosh 1048.35198 u_per_s
+-motion.saverK4Speed -19.468 u_per_s
++motion.saverK3Whoosh 819.0 u_per_s
++motion.saverK4Speed -15.2 u_per_s
+ motion.saverK4In 31.06 s
+-motion.saverK4Whoosh 1310.70797 u_per_s
+-motion.saverK5Speed -48.252 u_per_s
++motion.saverK4Whoosh 1024.0 u_per_s
++motion.saverK5Speed -37.7 u_per_s
+ motion.saverK5In 38.80 s
+-motion.saverK5Whoosh 1857.32396 u_per_s
+-motion.saverK6Speed 17.632 u_per_s
++motion.saverK5Whoosh 1451.0 u_per_s
++motion.saverK6Speed 13.8 u_per_s
+ motion.saverK6In 55.80 s
+-motion.saverK6Whoosh 1048.35198 u_per_s
+-motion.saverP1Speed -43.208 u_per_s
++motion.saverK6Whoosh 819.0 u_per_s
++motion.saverP1Speed -33.8 u_per_s
+ motion.saverP1In 0 s
+-motion.saverP1Whoosh 1380.76397 u_per_s
+-motion.saverP2Speed 46.88 u_per_s
++motion.saverP1Whoosh 1078.7 u_per_s
++motion.saverP2Speed 36.6 u_per_s
+ motion.saverP2In 6.70 s
+-motion.saverP2Whoosh 1103.34798 u_per_s
+-motion.saverP3Speed -24.976 u_per_s
++motion.saverP2Whoosh 862.0 u_per_s
++motion.saverP3Speed -19.5 u_per_s
+ motion.saverP3In 16.70 s
+-motion.saverP3Whoosh 1726.76396 u_per_s
+-motion.saverP4Speed -20.868 u_per_s
++motion.saverP3Whoosh 1349.0 u_per_s
++motion.saverP4Speed -16.3 u_per_s
+ motion.saverP4In 27.20 s
+-motion.saverP4Whoosh 1103.34798 u_per_s
+-motion.saverP5Speed 38.3 u_per_s
++motion.saverP4Whoosh 862.0 u_per_s
++motion.saverP5Speed 29.9 u_per_s
+ motion.saverP5In 33.20 s
+-motion.saverP5Whoosh 1380.76397 u_per_s
+-motion.saverR1Speed -31.92 u_per_s
++motion.saverP5Whoosh 1078.7 u_per_s
++motion.saverR1Speed -24.9 u_per_s
+ motion.saverR1In 0 s
+-motion.saverR1Whoosh 424.97199 u_per_s
+-motion.saverR2Speed -46.98 u_per_s
++motion.saverR1Whoosh 332.0 u_per_s
++motion.saverR2Speed -36.7 u_per_s
+ motion.saverR2In 0 s
+-motion.saverR2Whoosh 680.94799 u_per_s
+-motion.saverR3Speed -26.412 u_per_s
++motion.saverR2Whoosh 532.0 u_per_s
++motion.saverR3Speed -20.6 u_per_s
+ motion.saverR3In 2.20 s
+-motion.saverR3Whoosh 1279.98797 u_per_s
+-motion.saverR4Speed -15.36 u_per_s
++motion.saverR3Whoosh 1000.0 u_per_s
++motion.saverR4Speed -12.0 u_per_s
+ motion.saverR4In 9.20 s
+-motion.saverR4Whoosh 852.47998 u_per_s
+-motion.saverJ1Speed 23.84 u_per_s
++motion.saverR4Whoosh 666.0 u_per_s
++motion.saverJ1Speed 18.6 u_per_s
+ motion.saverJ1In 0.00 s
+-motion.saverJ1Whoosh 742.38798 u_per_s
+-motion.saverJ2Speed -28.148 u_per_s
++motion.saverJ1Whoosh 580.0 u_per_s
++motion.saverJ2Speed -22.0 u_per_s
+ motion.saverJ2In 21.47 s
+-motion.saverJ2Whoosh 928.04398 u_per_s
+-motion.saverJ3Speed -33.292 u_per_s
++motion.saverJ2Whoosh 725.0 u_per_s
++motion.saverJ3Speed -26.0 u_per_s
+ motion.saverJ3In 6.75 s
+-motion.saverJ3Whoosh 742.38798 u_per_s
+-motion.saverJ4Speed 19.732 u_per_s
++motion.saverJ3Whoosh 580.0 u_per_s
++motion.saverJ4Speed 15.4 u_per_s
+ motion.saverJ4In 0.00 s
+-motion.saverJ4Whoosh 928.04398 u_per_s
+-motion.saverJ5Speed 28.748 u_per_s
++motion.saverJ4Whoosh 725.0 u_per_s
++motion.saverJ5Speed 22.4 u_per_s
+ motion.saverJ5In 20.47 s
+-motion.saverJ5Whoosh 1160.97998 u_per_s
+-motion.saverJ6Speed 16.496 u_per_s
++motion.saverJ5Whoosh 907.0 u_per_s
++motion.saverJ6Speed 12.9 u_per_s
+ motion.saverJ6In 34.60 s
+-motion.saverJ6Whoosh 742.38798 u_per_s
+-motion.saverL1Speed 19.368 u_per_s
++motion.saverJ6Whoosh 580.0 u_per_s
++motion.saverL1Speed 15.1 u_per_s
+ motion.saverL1In 0.00 s
+-motion.saverL1Whoosh 742.38798 u_per_s
+-motion.saverL2Speed -20.604 u_per_s
++motion.saverL1Whoosh 580.0 u_per_s
++motion.saverL2Speed -16.1 u_per_s
+ motion.saverL2In 30.57 s
+-motion.saverL2Whoosh 742.38798 u_per_s
+-motion.saverL3Speed -14.86 u_per_s
++motion.saverL2Whoosh 580.0 u_per_s
++motion.saverL3Speed -11.6 u_per_s
+ motion.saverL3In 6.59 s
+-motion.saverL3Whoosh 928.04398 u_per_s
+-motion.saverL4Speed 23.44 u_per_s
++motion.saverL3Whoosh 725.0 u_per_s
++motion.saverL4Speed 18.3 u_per_s
+ motion.saverL4In 15.85 s
+-motion.saverL4Whoosh 928.04398 u_per_s
+-motion.saverL5Speed 31.32 u_per_s
++motion.saverL4Whoosh 725.0 u_per_s
++motion.saverL5Speed 24.5 u_per_s
+ motion.saverL5In 12.63 s
+-motion.saverL5Whoosh 742.38798 u_per_s
+-motion.saverM1Speed -36.364 u_per_s
++motion.saverL5Whoosh 580.0 u_per_s
++motion.saverM1Speed -28.4 u_per_s
+ motion.saverM1In 0.00 s
+-motion.saverM1Whoosh 742.38798 u_per_s
+-motion.saverM2Speed 33.156 u_per_s
++motion.saverM1Whoosh 580.0 u_per_s
++motion.saverM2Speed 25.9 u_per_s
+ motion.saverM2In 39.67 s
+-motion.saverM2Whoosh 742.38798 u_per_s
+-motion.saverM3Speed -40.472 u_per_s
++motion.saverM2Whoosh 580.0 u_per_s
++motion.saverM3Speed -31.6 u_per_s
+ motion.saverM3In 13.74 s
+-motion.saverM3Whoosh 928.04398 u_per_s
+-motion.saverM4Speed 37.264 u_per_s
++motion.saverM3Whoosh 725.0 u_per_s
++motion.saverM4Speed 29.1 u_per_s
+ motion.saverM4In 29.05 s
+-motion.saverM4Whoosh 928.04398 u_per_s
+-motion.saverM5Speed -22.14 u_per_s
++motion.saverM4Whoosh 725.0 u_per_s
++motion.saverM5Speed -17.3 u_per_s
+ motion.saverM5In 18.00 s
+-motion.saverM5Whoosh 1160.97998 u_per_s
+-motion.saverM6Speed -28.284 u_per_s
++motion.saverM5Whoosh 907.0 u_per_s
++motion.saverM6Speed -22.1 u_per_s
+ motion.saverM6In 49.91 s
+-motion.saverM6Whoosh 1451.51997 u_per_s
+-motion.saverN1Speed -35.428 u_per_s
++motion.saverM6Whoosh 1134.0 u_per_s
++motion.saverN1Speed -27.7 u_per_s
+ motion.saverN1In 17.28 s
+-motion.saverN1Whoosh 742.38798 u_per_s
+-motion.saverN2Speed 31.856 u_per_s
++motion.saverN1Whoosh 580.0 u_per_s
++motion.saverN2Speed 24.9 u_per_s
+ motion.saverN2In 10.22 s
+-motion.saverN2Whoosh 928.04398 u_per_s
+-motion.saverN3Speed -23.44 u_per_s
++motion.saverN2Whoosh 725.0 u_per_s
++motion.saverN3Speed -18.3 u_per_s
+ motion.saverN3In 15.17 s
+-motion.saverN3Whoosh 928.04398 u_per_s
+-motion.saverN4Speed 27.848 u_per_s
++motion.saverN3Whoosh 725.0 u_per_s
++motion.saverN4Speed 21.7 u_per_s
+ motion.saverN4In 19.48 s
+-motion.saverN4Whoosh 742.38798 u_per_s
+-motion.saverN5Speed 37.664 u_per_s
++motion.saverN4Whoosh 580.0 u_per_s
++motion.saverN5Speed 29.4 u_per_s
+ motion.saverN5In 0.00 s
+-motion.saverN5Whoosh 742.38798 u_per_s
+-motion.saverN6Speed -45.88 u_per_s
++motion.saverN5Whoosh 580.0 u_per_s
++motion.saverN6Speed -35.8 u_per_s
+ motion.saverN6In 0.00 s
+-motion.saverN6Whoosh 742.38798 u_per_s
+-motion.saverQ1Speed -40.872 u_per_s
++motion.saverN6Whoosh 580.0 u_per_s
++motion.saverQ1Speed -31.9 u_per_s
+ motion.saverQ1In 17.87 s
+-motion.saverQ1Whoosh 742.38798 u_per_s
+-motion.saverQ2Speed -30.92 u_per_s
++motion.saverQ1Whoosh 580.0 u_per_s
++motion.saverQ2Speed -24.2 u_per_s
+ motion.saverQ2In 19.32 s
+-motion.saverQ2Whoosh 928.04398 u_per_s
+-motion.saverQ3Speed 29.284 u_per_s
++motion.saverQ2Whoosh 725.0 u_per_s
++motion.saverQ3Speed 22.9 u_per_s
+ motion.saverQ3In 31.43 s
+-motion.saverQ3Whoosh 1160.97998 u_per_s
+-motion.saverQ4Speed 18.632 u_per_s
++motion.saverQ3Whoosh 907.0 u_per_s
++motion.saverQ4Speed 14.6 u_per_s
+ motion.saverQ4In 21.00 s
+-motion.saverQ4Whoosh 742.38798 u_per_s
+-motion.saverQ5Speed -41.808 u_per_s
++motion.saverQ4Whoosh 580.0 u_per_s
++motion.saverQ5Speed -32.7 u_per_s
+ motion.saverQ5In 0.00 s
+-motion.saverQ5Whoosh 742.38798 u_per_s
+-motion.saverQ6Speed 40.336 u_per_s
++motion.saverQ5Whoosh 580.0 u_per_s
++motion.saverQ6Speed 31.5 u_per_s
+ motion.saverQ6In 0.00 s
+-motion.saverQ6Whoosh 742.38798 u_per_s
+-motion.saverQ7Speed 33.492 u_per_s
++motion.saverQ6Whoosh 580.0 u_per_s
++motion.saverQ7Speed 26.1 u_per_s
+ motion.saverQ7In 58.00 s
+-motion.saverQ7Whoosh 928.04398 u_per_s
++motion.saverQ7Whoosh 725.0 u_per_s
+ motion.saverALength 75.65 s
+ motion.saverBLength 73.78 s
+ motion.saverDLength 65.98 s
+@@ -1842,60 +1842,60 @@ motion.saverPairBudget 2.0 s
+ motion.saverPass 1.0 s
+ motion.saverTileTouch 1.5 s
+ motion.saverOpenHold 1.0 s
+-saverD1Join 759.61998 u
+-saverB4Period 615.93599 u
+-saverS4Period 1389.67997 u
+-saverE2Period 1512.55997 u
+-saverF1Gap 358.38799 u
+-saverF2Gap 302.09199 u
+-saverK2Split 93.796 u
+-saverK2Gap 93.796 u
+-saverP2Split 486.41199 u
+-saverP2Gap 486.41199 u
+-saverH6Split 273.00799 u
+-saverH6Gap 273.00799 u
+-saverB3Split 16.296 u
+-saverB3Gap 13.588 u
+-saverD3Split 296.04799 u
+-saverD3Gap 296.04799 u
+-saverF5Split 295.31199 u
+-saverF5Gap 295.31199 u
+-saverE3Gap 337.91999 u
+-saverA3Split 52.224 u
+-saverA3Gap 77.636 u
+-saverA2Gap 118.272 u
+-saverCrossGap 3.272 u
+-saverSlotGap 0.892 u
++saverD1Join 593.5 u
++saverB4Period 481.2 u
++saverS4Period 1085.7 u
++saverE2Period 1181.7 u
++saverF1Gap 280.0 u
++saverF2Gap 236.0 u
++saverK2Split 73.3 u
++saverK2Gap 73.3 u
++saverP2Split 380.0 u
++saverP2Gap 380.0 u
++saverH6Split 213.3 u
++saverH6Gap 213.3 u
++saverB3Split 12.7 u
++saverB3Gap 10.6 u
++saverD3Split 231.3 u
++saverD3Gap 231.3 u
++saverF5Split 230.7 u
++saverF5Gap 230.7 u
++saverE3Gap 264 u
++saverA3Split 40.8 u
++saverA3Gap 60.7 u
++saverA2Gap 92.4 u
++saverCrossGap 2.6 u
++saverSlotGap 1.0 u
+ saverFitReach 2.0 u
+-saverTouch 3.408 u
+-saverTileTouch 3.408 u
+-saverPackGap 0.3172 u
+-saverF1Trail -1134.40398 u
+-saverF2Trail 883.69998 u
++saverTouch 2.7 u
++saverTileTouch 2.7 u
++saverPackGap 0.25 u
++saverF1Trail -886.3 u
++saverF2Trail 690.4 u
+ motion.saverWhoosh 285 ms
+ motion.saverGapMin 180 ms
+ motion.saverGapMax 1340 ms
+ motion.saverGapMode 600 ms
+ motion.saverE1Entry 420 ms
+-saverE1Shift 70.02 u
++saverE1Shift 54.7 u
+ motion.saverE1Fade 425 ms
+ motion.saverA1Entry 400 ms
+-saverA1Shift 113.328 u
++saverA1Shift 88.5 u
+ motion.saverF1Entry 245 ms
+-saverF1Shift 255.57599 u
++saverF1Shift 199.7 u
+ motion.saverF2Entry 245 ms
+-saverF2Shift 343.46399 u
++saverF2Shift 268.3 u
+ motion.saverK1Entry 290 ms
+-saverK1Shift 74.764 u
++saverK1Shift 58.4 u
+ motion.saverK1Fade 300 ms
+ motion.saverP1Entry 232 ms
+-saverP1Shift 74.228 u
++saverP1Shift 58.0 u
+ motion.saverP1Fade 230 ms
+ motion.saverR1Entry 284 ms
+-saverR1Shift 24.376 u
++saverR1Shift 19.1 u
+ motion.saverH1Entry 250 ms
+-saverH1Shift 104.948 u
+-saverH1Roll 225.056 u
++saverH1Shift 82.0 u
++saverH1Roll 175.8 u
+ motion.saverH1Fade 270 ms
+ motion.saverFFade 250 ms
+ motion.saverNpHold 5468 ms
+@@ -1931,96 +1931,96 @@ npT16BackX 155 u
+ npT16BackY 278 u
+ motion.npT16PageZoom 1.293 ratio
+ motion.npT16PageLead 8 ms
+-saver.aheadMs 36.78001 ms
+-saverA1Across 124.816 u
+-saverA2Across 160.544 u
+-saverA3Across 179.312 u
+-saverA4Across 196.372 u
+-saverA5Across -87.136 u
+-saverA6Across -54.976 u
+-saverA7Across -104.028 u
+-saverA8Across 216.16 u
+-saverB1Across 204.088 u
+-saverB2Across 53.96 u
+-saverB3Across 16.396 u
+-saverB4Across -115.9 u
+-saverB5Across 0.2 u
+-saverB6Across -130.68 u
+-saverB7Across 215.14 u
+-saverD1Across 110.192 u
+-saverD2Across -33.156 u
+-saverD3Across -16.06 u
+-saverD4Across -68.248 u
+-saverD5Across 241.652 u
+-saverD6Across 199.78 u
+-saverE1Across 296.11199 u
+-saverE2Across 331.97599 u
+-saverE3Across 103.648 u
+-saverE5Across 86.952 u
+-saverF1Across -38.5 u
+-saverF2Across 44.944 u
+-saverF3Across 198.144 u
+-saverF4Across 127.408 u
+-saverF5Across 64.412 u
+-saverH1Across 311.07199 u
+-saverH3Across 46.08 u
+-saverH4Across 307.19999 u
+-saverH5Across 269.63599 u
+-saverH6Across 308.93599 u
+-saverH7Across 171.532 u
+-saverH8Across 188.592 u
+-saverS1Across 2.572 u
+-saverS2Across 38.4 u
+-saverS3Across 289.66799 u
+-saverS4Across 367.73999 u
+-saverS5Across 43.508 u
+-saverS6Across 256.01199 u
+-saverS7Across 292.63999 u
+-saverK1Across 298.68399 u
+-saverK2Across 308.03599 u
+-saverK3Across 272.04399 u
+-saverK4Across 281.58799 u
+-saverK5Across 64.848 u
+-saverK6Across 179.212 u
+-saverP1Across 224.456 u
+-saverP2Across 211.568 u
+-saverP3Across 192.9 u
+-saverP4Across 138.24 u
+-saverP5Across 39.3 u
+-saverR1Across 208.496 u
+-saverR2Across 256.01199 u
+-saverR3Across 325.13199 u
+-saverR4Across 483.67599 u
+-saverJ1Across 204.388 u
+-saverJ2Across 48.016 u
+-saverJ3Across -9.616 u
+-saverJ4Across -94.196 u
+-saverJ5Across 10.852 u
+-saverJ6Across 127.408 u
+-saverL1Across 91.324 u
+-saverL2Across 128.524 u
+-saverL3Across -35.828 u
+-saverL4Across -56.196 u
+-saverL5Across 127.408 u
+-saverM1Across 262.41999 u
+-saverM2Across 299.91999 u
+-saverM3Across 386.27199 u
+-saverM4Across 135.268 u
+-saverM5Across 114.9 u
+-saverM6Across 114.9 u
+-saverN1Across 296.11199 u
+-saverN2Across 333.61199 u
+-saverN3Across 353.91599 u
+-saverN4Across 100.876 u
+-saverN5Across 2.572 u
+-saverN6Across 40.036 u
+-saverQ1Across 388.27199 u
+-saverQ2Across 136.204 u
+-saverQ3Across 98.704 u
+-saverQ4Across 261.11999 u
+-saverQ5Across 2.572 u
+-saverQ6Across 40.036 u
+-saverQ7Across 261.11999 u
++saver.aheadMs 9.6 ms
++saverA1Across 97.5 u
++saverA2Across 125.4 u
++saverA3Across 140.1 u
++saverA4Across 153.4 u
++saverA5Across -86.7 u
++saverA6Across -24.4 u
++saverA7Across -62.7 u
++saverA8Across 187.4 u
++saverB1Across 159.5 u
++saverB2Across 42.1 u
++saverB3Across 12.8 u
++saverB4Across -90.5 u
++saverB5Across 0.1 u
++saverB6Across -120.7 u
++saverB7Across 168.1 u
++saverD1Across 86.1 u
++saverD2Across -25.9 u
++saverD3Across -12.5 u
++saverD4Across -53.3 u
++saverD5Across 188.8 u
++saverD6Across 156.1 u
++saverE1Across 231.3 u
++saverE2Across 259.3 u
++saverE3Across 81 u
++saverE5Across 67.9 u
++saverF1Across -30.1 u
++saverF2Across 35.1 u
++saverF3Across 154.8 u
++saverF4Across 118.1 u
++saverF5Across 50.3 u
++saverH1Across 243 u
++saverH3Across 36 u
++saverH4Across 240.0 u
++saverH5Across 210.7 u
++saverH6Across 241.3 u
++saverH7Across 134 u
++saverH8Across 147.3 u
++saverS1Across 2 u
++saverS2Across 30 u
++saverS3Across 226.3 u
++saverS4Across 287.3 u
++saverS5Across 34 u
++saverS6Across 200.0 u
++saverS7Across 228.6 u
++saverK1Across 233.3 u
++saverK2Across 240.7 u
++saverK3Across 212.3 u
++saverK4Across 220.0 u
++saverK5Across 50.7 u
++saverK6Across 140.0 u
++saverP1Across 175.3 u
++saverP2Across 165.3 u
++saverP3Across 150.7 u
++saverP4Across 108.0 u
++saverP5Across 30.7 u
++saverR1Across 162.9 u
++saverR2Across 200.0 u
++saverR3Across 254.0 u
++saverR4Across 377.8 u
++saverJ1Across 159.7 u
++saverJ2Across 37.5 u
++saverJ3Across -7.5 u
++saverJ4Across -73.6 u
++saverJ5Across 8.5 u
++saverJ6Across 118.1 u
++saverL1Across 71.3 u
++saverL2Across 100.4 u
++saverL3Across -28.0 u
++saverL4Across -43.9 u
++saverL5Across 118.1 u
++saverM1Across 205.0 u
++saverM2Across 234.3 u
++saverM3Across 301.8 u
++saverM4Across 105.7 u
++saverM5Across 89.8 u
++saverM6Across 89.8 u
++saverN1Across 231.3 u
++saverN2Across 260.6 u
++saverN3Across 276.5 u
++saverN4Across 78.8 u
++saverN5Across 2.0 u
++saverN6Across 31.3 u
++saverQ1Across 303.3 u
++saverQ2Across 106.4 u
++saverQ3Across 77.1 u
++saverQ4Across 204.0 u
++saverQ5Across 2.0 u
++saverQ6Across 31.3 u
++saverQ7Across 204.0 u
+ motion.backdropFade 2000 ms
+ motion.lockCommit 510 ms
+ motion.lockSliverDelay 232 ms
+@@ -2108,12 +2108,12 @@ homeRingHalo 5.5 u
+ homeRingHaloSpread 5 u
+ homeRingHaloAlpha 0.85 alpha
+ npSeekBandX0 6.1 u
+-npSeekBandX1 172.688 u
+-npSeekBandBottom 301.46599 u
++npSeekBandX1 113.6 u
++npSeekBandBottom 235.49 u
+ npMarkHit 54 u
+ npLyricPitch 31.2 u
+-npLyricBottom 345.59999 u
+-lockLyricBaseline 313.59999 u
++npLyricBottom 256 u
++lockLyricBaseline 224 u
+ wifi.levelHigh -60 dbm
+ wifi.levelMid -70 dbm
+ gesture.swipe 45 u
+@@ -2129,57 +2129,57 @@ adjustNumberDrop 0.35 ratio
+ backdrop.coverSigma 6 u
+ backdrop.coverGrid 0.25 ratio
+ npTimePairGap 2 u
+-homeMenuXLand 0 u
+-homePitchLand 0 u
+-homeFirstBaselineLand 0 u
+-qpEdgeLand 0 u
+-qpTileLand 0 u
+-qpWLand 0 u
+-gridXLand 0 u
+-gridTileLand 0 u
+-gridGapLand 0 u
+-gridColsLand 0 count
+-tileCellHLand 0 u
+-jumpColsLand 0 count
+-jumpGapLand 0 u
+-jumpLeftLand 0 u
+-jumpPitchLand 0 u
+-jumpTopLand 0 u
+-detailNameWLand 0 u
+-detailRingTopLand 0 u
+-detailListXLand 0 u
+-detailLabelXLand 0 u
+-detailLabelBaselineLand 0 u
+-detailRowsTopLand 0 u
+-albumArtTopLand 0 u
+-albumTextXLand 0 u
+-albumArtistBaselineLand 0 u
+-albumTitleBaselineLand 0 u
+-albumRowsXLand 0 u
+-albumRowsTopLand 0 u
+-npArtLand 0 u
+-npArtXLand 0 u
+-npArtTopLand 0 u
+-npProgressYLand 0 u
+-npTimeBaselineLand 0 u
+-npTextXLand 0 u
+-npArtistYLand 0 u
+-npAlbumYLand 0 u
+-npTitleYLand 0 u
+-npNextBaselineLand 0 u
+-npNextIndentLand 0 u
+-npNextLinePitchLand 0 u
+-npNextCountLand 0 count
+-npRingYLand 0 u
+-npRingCx0Land 0 u
+-npRingCx1Land 0 u
+-npRingCx2Land 0 u
+-npLyricTopLand 0 u
+-npLyricBottomLand 0 u
+-vol.ringYLand 0 u
+-vol.minusYLand 0 u
+-homeWatermarkBaselineLand 0 u
+-npFromBaselineLand 0 u
+-npSeekBandX0Land 0 u
+-npSeekBandX1Land 0 u
+-npSeekBandBottomLand 0 u
++homeMenuXLand 240 u
++homePitchLand 48 u
++homeFirstBaselineLand 48 u
++qpEdgeLand 60 u
++qpTileLand 77 u
++qpWLand 216 u
++gridXLand 20 u
++gridTileLand 60 u
++gridGapLand 12 u
++gridColsLand 6 count
++tileCellHLand 84 u
++jumpColsLand 9 count
++jumpGapLand 8 u
++jumpLeftLand 16 u
++jumpPitchLand 50.66667 u
++jumpTopLand 57.33333 u
++detailNameWLand 180 u
++detailRingTopLand 150 u
++detailListXLand 196 u
++detailLabelXLand 216 u
++detailLabelBaselineLand 103.6 u
++detailRowsTopLand 115.6 u
++albumArtTopLand 98 u
++albumTextXLand 216 u
++albumArtistBaselineLand 60 u
++albumTitleBaselineLand 84 u
++albumRowsXLand 196 u
++albumRowsTopLand 98 u
++npArtLand 168 u
++npArtXLand 16 u
++npArtTopLand 72 u
++npProgressYLand 248 u
++npTimeBaselineLand 14 u
++npTextXLand 216 u
++npArtistYLand 60 u
++npAlbumYLand 84 u
++npTitleYLand 116 u
++npNextBaselineLand 140 u
++npNextIndentLand 40 u
++npNextLinePitchLand 18 u
++npNextCountLand 3 count
++npRingYLand 320 u
++npRingCx0Land 248.24 u
++npRingCx1Land 340 u
++npRingCx2Land 431.76 u
++npLyricTopLand 60 u
++npLyricBottomLand 176 u
++vol.ringYLand 162 u
++vol.minusYLand 279 u
++homeWatermarkBaselineLand 344 u
++npFromBaselineLand 39 u
++npSeekBandX0Land 8 u
++npSeekBandX1Land 192 u
++npSeekBandBottomLand 267.8 u
+-- 
+2.43.0
+

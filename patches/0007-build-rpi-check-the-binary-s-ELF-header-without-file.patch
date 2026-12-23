@@ -1,7 +1,7 @@
 From 25f28dedd5a518eebc9b44dd21b05627f882a706 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 20 Dec 2026 11:11:08 -0600
-Subject: [PATCH 07/30] build/rpi: check the binary's ELF header without
+Subject: [PATCH 07/32] build/rpi: check the binary's ELF header without
  file(1); document the prebuilt package
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
