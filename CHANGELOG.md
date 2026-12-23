@@ -2,6 +2,66 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## landscape-13 (2026-12-23, `landscape` branch only)
+
+### Fixed
+- Bluetooth receiver: pairing a phone now works. Before accepting a phone, funeOS writes a "pairing in progress" record; on the Pi that write went to a folder that does not exist there (`/data`, as root on funeOS's handhelds), so every phone pairing was refused and the phone forgotten ("pairing record not written"). The record now lives in `/var/lib/funeos/con`, owned by the player.
+
+### Security
+- No new packages and no new inputs or network paths. The records folder is the player's own (mode 0700). The phone-app companion paths now also sit there instead of `/tmp` and `/etc`; the companion stays off on the Pi.
+
+## landscape-12 (2026-12-23, `landscape` branch only)
+
+### Changed
+- Bluetooth receiver: pairing moved into the receiver tab as a "pair" row at the top (tap it so your phone can find the player; it counts down while pairing is open). The separate pairing tab is gone. A phone streaming to the Pi plays through the DAC as before.
+
+### Security
+- No new packages and no new inputs or network paths; the pair row opens the same pairing window as the old pairing tab.
+
+## landscape-11 (2026-12-23, `landscape` branch only)
+
+### Changed
+- Bluetooth follows the mockup's split: "playing here" on the left half (the connected headset with its state and a disconnect action, or the DAC when nothing is connected), with search and the paired and found devices on the right half. Tapping a device works as before.
+
+### Security
+- No new packages and no new inputs or network paths; the disconnect action posts the same command as tapping the connected device.
+
+## landscape-10 (2026-12-23, `landscape` branch only)
+
+### Changed
+- Settings now follow the approved mockup: the section tabs stay across the top as in portrait, the settings list sits on the left half, and tapping a setting shows its choices on the right half. Tap a choice to pick it; tap another setting or a tab to close. The accent colour, sleep timer and LED pickers keep the sheet.
+- Replaces landscape-9's section column, which moved too far from how funeOS works.
+
+### Security
+- No new packages and no new inputs or network paths.
+
+## landscape-9 (2026-12-23, `landscape` branch only)
+
+### Changed
+- Settings in a split view: the sections in a column on the left, the chosen section's settings on the right. Tap a section to switch; the swipe tabs across the top are gone in landscape.
+
+### Security
+- No new packages and no new inputs or network paths.
+
+## landscape-8 (2026-12-23, `landscape` branch only)
+
+### Changed
+- Music > songs: back to the earlier layout (title, with artist and album below, grouped under # and A–Z), which reads better on this panel than the table from landscape-7. The artist page's songs-tab fix stays.
+
+### Security
+- No new packages and no new inputs or network paths.
+
+## landscape-7 (2026-12-23, `landscape` branch only)
+
+### Changed
+- Music > songs: each song is one table line, with title, artist and album in columns.
+
+### Fixed
+- Artist page, songs tab: the songs were drawn behind the left column and could not be seen; they now show in the right column.
+
+### Security
+- No new packages and no new inputs or network paths.
+
 ## landscape-6 (2026-12-23, `landscape` branch only)
 
 ### Fixed

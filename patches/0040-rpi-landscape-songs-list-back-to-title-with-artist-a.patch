@@ -1,0 +1,103 @@
+From bf1dcb14a1da4efec7f9d24be6cdc46ee96ad283 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 12:32:32 -0600
+Subject: [PATCH 40/46] rpi landscape: songs list back to title with artist and
+ album below
+
+---
+ build/rpi/LANDSCAPE.md    |  3 +--
+ player/tools/palcheck.txt |  2 --
+ player/ui/hub.cpp         |  1 -
+ player/ui/list.h          |  1 -
+ player/ui/rows.cpp        | 15 ---------------
+ 5 files changed, 1 insertion(+), 21 deletions(-)
+
+diff --git a/build/rpi/LANDSCAPE.md b/build/rpi/LANDSCAPE.md
+index bbc2567f..76046d44 100644
+--- a/build/rpi/LANDSCAPE.md
++++ b/build/rpi/LANDSCAPE.md
+@@ -25,13 +25,12 @@ Stage 2 of the landscape work:
+   the left; albums or tracks on the right.
+ - **Home**: the quickplay pins on the left at full width; the menu centred on the right,
+   with the play-all button next to "music" (drawn where it responds to touch).
+-- **Songs list** (music > songs) as a table: title, artist and album in columns on one line.
+ - Wider album grid (8 across). The other music lists, settings, menus and the screensaver
+   are funeOS's own landscape layout, sized for the panel.
+ - Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
+   media keys, web panel, music share).
+ 
+-Still to come: the artists list as a three-across grid, then settings, Bluetooth and the rest.
++Still to come: the artists list, then settings, Bluetooth and the rest.
+ 
+ ## Install
+ 
+diff --git a/player/tools/palcheck.txt b/player/tools/palcheck.txt
+index 7d692f8a..cfc8fd2a 100644
+--- a/player/tools/palcheck.txt
++++ b/player/tools/palcheck.txt
+@@ -273,5 +273,3 @@ ui/app.cpp|ok = fonts_.draw(c, ts, v.c_str(), vx, base, kWhite, a) && ok;|1
+ ui/app.cpp|c.fill_aa({x * 64, cy64 - th / 2, x * 64 + 64, cy64 + th / 2}, kWhite, la);|1
+ ui/app.cpp|draw_centered(c, glyphs_.ring(d, d / 2), px(wb_x(prefs().wb)), cy64 >> 6, kWhite, 256);|1
+ ui/app.cpp|c.fill({0, 0, kPortraitW, band.y0}, kWhite);|1
+-ui/rows.cpp|Rect{col2, top, col3 - px(tok::gutter), top + h}, {}, kWhite) && ok;|1
+-ui/rows.cpp|{}, kWhite) && ok;|1
+diff --git a/player/ui/hub.cpp b/player/ui/hub.cpp
+index df932082..9e9f0098 100644
+--- a/player/ui/hub.cpp
++++ b/player/ui/hub.cpp
+@@ -234,7 +234,6 @@ public:
+         HubRow h = rows_[row];
+         uint32_t v = h.v;
+         out.song = true;
+-        out.table = landscape();
+         if (h.div) {
+             out.kind = Row::Divider;
+             out.primary = section_letter((int)v);
+diff --git a/player/ui/list.h b/player/ui/list.h
+index 6597b3e8..8cda8a2d 100644
+--- a/player/ui/list.h
++++ b/player/ui/list.h
+@@ -40,7 +40,6 @@ struct Row {
+     bool ring_toggle = false, ring_on = false, ring_bare = false, hide = false;
+     bool collection = false, lib_sub = false;
+     bool song = false;
+-    bool table = false;  // a song as one table line (title, artist, album) on a wide landscape list
+     std::string album;
+     mutable int album_x64 = 0, album_px = 0;
+     const std::vector<uint32_t>* thumbs = nullptr;
+diff --git a/player/ui/rows.cpp b/player/ui/rows.cpp
+index e5a88091..873d8898 100644
+--- a/player/ui/rows.cpp
++++ b/player/ui/rows.cpp
+@@ -926,12 +926,6 @@ bool draw_list_row(Canvas& c, Fonts& f, GlyphCache* g, const Row& r, int top, fx
+         ok = draw_clipped(c, f, count_role().style(), r.number, to64(tok::hubEdge) + left * 64, base, alpha256(count_role().alpha),
+                           band, {}, kWhite) && ok;
+     int primary_right = right;
+-    // A wide landscape row shows a song as a table line: title, artist and album in columns.
+-    int tx = x64 >> 6, tw = right - tx;
+-    bool table = r.song && r.table && tw >= px((fx)300 << kFxBits);
+-    int col2 = tx + tw * 50 / 100, col3 = tx + tw * 75 / 100;
+-    if (table)
+-        primary_right = col2 - px(tok::gutter);
+     if (!r.trailing.empty()) {
+         TextStyle ts = count_role().style();
+         int tx64 = right * 64 - f.width64(ts, r.trailing.c_str());
+@@ -952,15 +946,6 @@ bool draw_list_row(Canvas& c, Fonts& f, GlyphCache* g, const Row& r, int top, fx
+         ok = f.draw(c, ts, r.primary.c_str(), x64, base, r.accent ? accent(ui_scheme()) : kWhite,
+                     r.accent && (!focus_shown || (r.ring && g)) ? 256 : alpha256(alpha)) && ok;
+     c.set_clip(keep);
+-    if (table) {
+-        if (!r.secondary.empty())
+-            ok = draw_clipped(c, f, ss, r.secondary, col2 * 64, base, alpha256(sr.alpha),
+-                              Rect{col2, top, col3 - px(tok::gutter), top + h}, {}, kWhite) && ok;
+-        if (!r.album.empty())
+-            ok = draw_clipped(c, f, ss, r.album, col3 * 64, base, alpha256(sr.alpha), Rect{col3, top, right, top + h},
+-                              {}, kWhite) && ok;
+-        return ok;
+-    }
+     if (r.song) {
+         Rect sub{x64 >> 6, top, right, top + h};
+         int sb = base + px(tok::songSubDrop);
+-- 
+2.43.0
+

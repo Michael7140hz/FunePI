@@ -1,7 +1,7 @@
 From 4828352ce34ed3a7cf17e7fcc757884fc7765450 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 18:22:12 -0600
-Subject: [PATCH 26/38] rpi: slideshow through swayimg; keep the no-pictures
+Subject: [PATCH 26/46] rpi: slideshow through swayimg; keep the no-pictures
  image; log slideshow errors
 
 imv's GL renderer never mapped a window under cage on the Pi (no toplevel ever

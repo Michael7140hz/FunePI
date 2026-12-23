@@ -1,0 +1,25 @@
+From d0c2f435581331c6c5d379610ece2f80d1395fa7 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 14:43:42 -0600
+Subject: [PATCH 45/46] rpi: shorter pair hint so it fits the portrait screen
+
+---
+ player/ui/btpage.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/player/ui/btpage.cpp b/player/ui/btpage.cpp
+index 9b30db36..b3983545 100644
+--- a/player/ui/btpage.cpp
++++ b/player/ui/btpage.cpp
+@@ -754,7 +754,7 @@ void BtPage::draw_phone(Canvas& c, int64_t now, bool hide_focus)
+         pr.bold = true;
+         pr.secondary = m_.window == BtWindow::Receiver ? "pairing " + std::to_string(bt_seconds(m_, now))
+                        : down_                         ? std::string("unavailable")
+-                                                       : std::string("tap so your phone can find this player");
++                                                       : std::string("tap so a phone can find it");
+         ok = draw_list_row(c, fonts_, &glyphs_, pr, px(pair_top()), tok::type_listPrimary_alpha, false, nullptr, now) && ok;
+     }
+     if (phone_.active) {
+-- 
+2.43.0
+

@@ -1,7 +1,7 @@
 From 510a346086a5295cbaef7871fe70eb4714875233 Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@localhost>
 Date: Wed, 23 Dec 2026 08:55:49 -0600
-Subject: [PATCH 36/38] rpi landscape: artist/album rings take taps, whole
+Subject: [PATCH 36/46] rpi landscape: artist/album rings take taps, whole
  album title goes back, paged two-column queue, next/previous keys slide or
  show the overlay, larger glyph caches
 

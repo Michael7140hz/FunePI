@@ -25,12 +25,19 @@ Stage 2 of the landscape work:
   the left; albums or tracks on the right.
 - **Home**: the quickplay pins on the left at full width; the menu centred on the right,
   with the play-all button next to "music" (drawn where it responds to touch).
-- Wider album grid (8 across). The music lists, settings, menus and the screensaver
+- **Settings**: the section tabs across the top as in portrait; the settings list on the left
+  half; tap a setting and its choices show on the right half (tap one to pick it, tap another
+  setting or a tab to close). Accent colour, sleep timer and LED pickers keep the sheet.
+- **Bluetooth**: "playing here" on the left half (the connected headset, its state and a
+  disconnect action, or the DAC when nothing is connected); search and the devices on the right.
+- **Bluetooth receiver**: pairing is a "pair" row at the top of the receiver tab (the separate
+  pairing tab is gone). A phone streaming to the Pi plays through the DAC.
+- Wider album grid (8 across). The other music lists, menus and the screensaver
   are funeOS's own landscape layout, sized for the panel.
 - Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
   media keys, web panel, music share).
 
-Still to come: the music lists per the mockups, then settings, Bluetooth and the rest.
+Still to come: the remaining pages (lyrics, the album menu sheet).
 
 ## Install
 

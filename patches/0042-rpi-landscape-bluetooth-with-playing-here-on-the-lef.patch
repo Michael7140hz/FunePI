@@ -1,0 +1,171 @@
+From 20e378b9da5f2f9f734b654e7ddc7d79b9df3c95 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 14:13:48 -0600
+Subject: [PATCH 42/46] rpi landscape: bluetooth with playing-here on the left
+ half and the devices on the right
+
+---
+ build/rpi/LANDSCAPE.md    |  4 ++-
+ player/tools/palcheck.txt |  5 ++++
+ player/ui/btpage.cpp      | 60 +++++++++++++++++++++++++++++++++++++--
+ player/ui/btpage.h        | 10 +++++++
+ 4 files changed, 76 insertions(+), 3 deletions(-)
+
+diff --git a/build/rpi/LANDSCAPE.md b/build/rpi/LANDSCAPE.md
+index e79fdc99..6ca3e81a 100644
+--- a/build/rpi/LANDSCAPE.md
++++ b/build/rpi/LANDSCAPE.md
+@@ -28,12 +28,14 @@ Stage 2 of the landscape work:
+ - **Settings**: the section tabs across the top as in portrait; the settings list on the left
+   half; tap a setting and its choices show on the right half (tap one to pick it, tap another
+   setting or a tab to close). Accent colour, sleep timer and LED pickers keep the sheet.
++- **Bluetooth**: "playing here" on the left half (the connected headset, its state and a
++  disconnect action, or the DAC when nothing is connected); search and the devices on the right.
+ - Wider album grid (8 across). The other music lists, menus and the screensaver
+   are funeOS's own landscape layout, sized for the panel.
+ - Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
+   media keys, web panel, music share).
+ 
+-Still to come: Bluetooth and the remaining pages.
++Still to come: the remaining pages (lyrics, the album menu sheet).
+ 
+ ## Install
+ 
+diff --git a/player/tools/palcheck.txt b/player/tools/palcheck.txt
+index 604e4595..7c92a0ad 100644
+--- a/player/tools/palcheck.txt
++++ b/player/tools/palcheck.txt
+@@ -276,3 +276,8 @@ ui/app.cpp|c.fill({0, 0, kPortraitW, band.y0}, kWhite);|1
+ ui/settings.cpp|ok = fonts_.draw(c, ts, title.c_str(), x0 * 64, y, kWhite, 256) && ok;|1
+ ui/settings.cpp|ok = fonts_.draw(c, ns, l.c_str(), x0 * 64, y, kWhite, alpha256(tok::alpha_mid)) && ok;|1
+ ui/settings.cpp|ok = fonts_.draw(c, st, v.words[i].c_str(), cx * 64, base, on ? accent(ui_scheme()) : kWhite,|1
++ui/btpage.cpp|ok = fonts_.draw(c, ls, "playing here", x0 * 64, y, kWhite, alpha256(tok::alpha_mid)) && ok;|1
++ui/btpage.cpp|ok = fonts_.draw(c, ns, h ? h->name.c_str() : "dac", x0 * 64, y, kWhite, 256) && ok;|1
++ui/btpage.cpp|ok = fonts_.draw(c, ss, state.c_str(), x0 * 64, y, kWhite, alpha256(tok::alpha_mid)) && ok;|1
++ui/btpage.cpp|ok = fonts_.draw(c, as, "disconnect", x0 * 64, base, kWhite, 256) && ok;|1
++ui/btpage.cpp|ok = fonts_.draw(c, ss, l, x0 * 64, y, kWhite, alpha256(tok::alpha_mid)) && ok;|1
+diff --git a/player/ui/btpage.cpp b/player/ui/btpage.cpp
+index 025bb79e..720a41da 100644
+--- a/player/ui/btpage.cpp
++++ b/player/ui/btpage.cpp
+@@ -782,9 +782,57 @@ void BtPage::draw_headphones(Canvas& c, int64_t now, bool hide_focus)
+             row.secondary = "searching " + std::to_string(bt_seconds(m_, now));
+         fx a = l.row_alpha(r, now, tok::type_listPlaylist_alpha, tok::type_listPlaylist_alphaDim);
+         bool focused = !hide_focus && r == l.focus_row();
+-        if (!draw_list_row(c, fonts_, &glyphs_, row, top, a, focused, l.glow(r, now), now))
++        if (!draw_list_row(c, fonts_, &glyphs_, row, top, a, focused, l.glow(r, now), now, false, px(kBtListX)))
+             retry_ = true;
+     }
++    // The left half is drawn with the page, not into the list's own layer (which covers the right half only).
++    if (bt_half() && !l.painting() && !draw_playing(c))
++        retry_ = true;
++}
++
++int BtPage::playing_row() const
++{
++    for (size_t i = 0; i < rows_.v.size(); i++)
++        if (rows_.v[i].connected && !rows_.v[i].search && !rows_.v[i].found)
++            return (int)i;
++    return -1;
++}
++
++// Left half: what is playing here. A connected headset with its state and a disconnect action, or the DAC.
++bool BtPage::draw_playing(Canvas& c)
++{
++    drop_rect_ = {};
++    bool ok = true;
++    int x0 = px(tok::hubEdge), x1 = px(kBtListX - tok::hubEdge);
++    Rect keep = c.clip();
++    c.set_clip(Rect{x0, px(tok::page_contentTop), x1, px(content_bottom())}.intersect(keep));
++    TextStyle ls = sz().listCount.style(), ns = role::dialogTitle.std_style(), ss = sz().settingsSub.style(),
++              as = role::pageRowTitle.style();
++    int y = px(tok::page_contentTop) + fonts_.ascent(ls.px);
++    ok = fonts_.draw(c, ls, "playing here", x0 * 64, y, kWhite, alpha256(tok::alpha_mid)) && ok;
++    int row = playing_row();
++    const HRow* h = row >= 0 ? &rows_.v[(size_t)row] : nullptr;
++    y += fonts_.descent(ls.px) + px(tok::gutter) + fonts_.ascent(ns.px);
++    ok = fonts_.draw(c, ns, h ? h->name.c_str() : "dac", x0 * 64, y, kWhite, 256) && ok;
++    y += fonts_.descent(ns.px) + fonts_.ascent(ss.px);
++    std::string state = h ? (h->state.empty() ? std::string("connected") : h->state) : "no bluetooth device connected";
++    ok = fonts_.draw(c, ss, state.c_str(), x0 * 64, y, kWhite, alpha256(tok::alpha_mid)) && ok;
++    y += fonts_.descent(ss.px) + px(tok::gutter) * 2;
++    if (h) {
++        int base = y + fonts_.ascent(as.px);
++        ok = fonts_.draw(c, as, "disconnect", x0 * 64, base, kWhite, 256) && ok;
++        int w = (fonts_.width64(as, "disconnect") + 63) >> 6;
++        drop_rect_ = Rect{x0, y - px(tok::gutter), x0 + w + px(tok::gutter), base + fonts_.descent(as.px) + px(tok::gutter)};
++        y = base + fonts_.descent(as.px) + px(tok::gutter) * 2;
++        const char* note[] = {"when this device disconnects, music", "carries on through the dac."};
++        for (const char* l : note) {
++            y += fonts_.ascent(ss.px);
++            ok = fonts_.draw(c, ss, l, x0 * 64, y, kWhite, alpha256(tok::alpha_mid)) && ok;
++            y += fonts_.descent(ss.px);
++        }
++    }
++    c.set_clip(keep);
++    return ok;
+ }
+ 
+ int BtPage::settings_hit(fx x, fx y) const
+@@ -1316,7 +1364,7 @@ BtPage::Act BtPage::event(const Event& e, int64_t now)
+         touch_down_ = true;
+         touch_x_ = e.x;
+         touch_y_ = e.y;
+-        touch_list_ = pivot_ == Headphones && e.y >= tok::page_contentTop && !blocked;
++        touch_list_ = pivot_ == Headphones && e.y >= tok::page_contentTop && !blocked && e.x >= kept_u(kBtListX);
+         if (touch_list_)
+             list_.press(e.x, e.y, e.ms, now);
+         if (pivot_ == Pairing && !blocked && pairing_.ring_hit(e.x, e.y))
+@@ -1394,6 +1442,14 @@ BtPage::Act BtPage::event(const Event& e, int64_t now)
+         fx x = touch_x_, y = touch_y_;
+         if (chrome_.header_hit(x, y))
+             return header_action();
++        if (bt_half() && pivot_ == Headphones && !blocked && !drop_rect_.empty()) {
++            int sx = (int)(((int64_t)to_px(x) >> 10) >> 6), sy = (int)(((int64_t)to_px(y) >> 10) >> 6);
++            if (sx >= drop_rect_.x0 && sx < drop_rect_.x1 && sy >= drop_rect_.y0 && sy < drop_rect_.y1) {
++                headset_action(playing_row());
++                dirty_ = true;
++                return Act::None;
++            }
++        }
+         if (blocked)
+             return Act::None;
+         int pv = chrome_.pivot_hit(x, y);
+diff --git a/player/ui/btpage.h b/player/ui/btpage.h
+index aae6fd78..63e2aecd 100644
+--- a/player/ui/btpage.h
++++ b/player/ui/btpage.h
+@@ -19,6 +19,11 @@
+ 
+ namespace fd {
+ 
++// A wide landscape canvas (the Pi panel's 614 u) splits the headphones list: the device playing here on the
++// left half, the search row and the devices on the right half.
++constexpr bool bt_half() { return landscape() && tok::canvasW > ((fx)540 << kFxBits); }
++constexpr fx kBtListX = bt_half() ? tok::canvasW / 2 : 0;
++
+ class BtPage {
+ public:
+     enum class Act {
+@@ -85,6 +90,8 @@ public:
+         Rect r = content_rect();
+         if (pivot_ == Phone)
+             r.y0 = px(phones_top());
++        if (pivot_ == Headphones && bt_half())
++            r.x0 = px(kBtListX);
+         return r;
+     }
+     PivotMotion& pivot_motion() { return motion_; }
+@@ -317,6 +324,9 @@ private:
+     Thumb thumb(int64_t now);
+     bool text(Canvas& c, const TextStyle& st, const std::string& s, int x64, int base, int a, Rect clip);
+     Rect content_rect() const;
++    int playing_row() const;
++    bool draw_playing(Canvas& c);
++    Rect drop_rect_;
+     Rect seconds_rect() const;
+ 
+     Fonts& fonts_;
+-- 
+2.43.0
+

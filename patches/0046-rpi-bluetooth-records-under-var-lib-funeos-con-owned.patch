@@ -1,0 +1,35 @@
+From 1496b82c755d52ff4e027c4ebe1797c9c830547e Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 15:01:34 -0600
+Subject: [PATCH 46/46] rpi: bluetooth records under /var/lib/funeos/con, owned
+ by the player, so receiver pairing can write its pairing record
+
+---
+ player/app/main.cpp | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/player/app/main.cpp b/player/app/main.cpp
+index be8ee9bf..a962b2a0 100644
+--- a/player/app/main.cpp
++++ b/player/app/main.cpp
+@@ -14890,6 +14890,17 @@ int main(int argc, char** argv)
+     if (((board::kBtCleared || board::kCompanionCleared) && sys_on) || bt_hosted) {
+         bo.safe = safe;
+         bo.con_seq = sig::running_seq();
++        if (bt_system) {
++            // FunePI: the player runs as its own account, not root, and there is no /data. Its
++            // Bluetooth records (the pairing in progress, which receiver pairing must write before
++            // it accepts a phone) live under its state directory, owned by it.
++            std::string root = "/var/lib/funeos/con";
++            for (const std::string& d : {root, root + "/data", root + "/data/funeos"})
++                if (mkdir(d.c_str(), 0700) != 0 && errno != EEXIST)
++                    log_info("funeos: bluetooth records dir %s: %s\n", d.c_str(), strerror(errno));
++            bo.con_root = root;
++            bo.con_uid = getuid();
++        }
+         bo.companion_only = !board::kBtCleared;
+         const Prefs& pp = prefs.get();
+         bo.settings.role = pp.bt_role;
+-- 
+2.43.0
+

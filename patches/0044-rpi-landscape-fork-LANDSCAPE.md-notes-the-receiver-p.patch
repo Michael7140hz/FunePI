@@ -1,0 +1,26 @@
+From 044c51ce988a2ff3439ad7222842f9be001be452 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 14:36:40 -0600
+Subject: [PATCH 44/46] rpi landscape fork: LANDSCAPE.md notes the receiver
+ pair row
+
+---
+ build/rpi/LANDSCAPE.md | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/build/rpi/LANDSCAPE.md b/build/rpi/LANDSCAPE.md
+index 6ca3e81a..b1c9c2eb 100644
+--- a/build/rpi/LANDSCAPE.md
++++ b/build/rpi/LANDSCAPE.md
+@@ -30,6 +30,8 @@ Stage 2 of the landscape work:
+   setting or a tab to close). Accent colour, sleep timer and LED pickers keep the sheet.
+ - **Bluetooth**: "playing here" on the left half (the connected headset, its state and a
+   disconnect action, or the DAC when nothing is connected); search and the devices on the right.
++- **Bluetooth receiver**: pairing is a "pair" row at the top of the receiver tab (the separate
++  pairing tab is gone). A phone streaming to the Pi plays through the DAC.
+ - Wider album grid (8 across). The other music lists, menus and the screensaver
+   are funeOS's own landscape layout, sized for the panel.
+ - Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
+-- 
+2.43.0
+
