@@ -1,0 +1,1164 @@
+{
+ "spdxVersion": "SPDX-2.3",
+ "dataLicense": "CC0-1.0",
+ "SPDXID": "SPDXRef-DOCUMENT",
+ "name": "FunePI-0.7.3",
+ "documentNamespace": "https://github.com/Michael7140hz/FunePI/sbom/FunePI-0.7.3-5abb0a60-4879-551b-984b-9f06353de3df",
+ "creationInfo": {
+  "created": "2026-12-23T00:00:00Z",
+  "creators": [
+   "Tool: FunePI sbom.py",
+   "Person: Michael7140hz"
+  ],
+  "licenseListVersion": "3.25"
+ },
+ "hasExtractedLicensingInfos": [
+  {
+   "licenseId": "LicenseRef-FDK-AAC",
+   "name": "Software License for The Fraunhofer FDK AAC Codec Library for Android",
+   "extractedText": "See /usr/share/doc/funeos/licenses/fdk-aac.txt in the package."
+  }
+ ],
+ "packages": [
+  {
+   "SPDXID": "SPDXRef-FunePI",
+   "name": "FunePI",
+   "versionInfo": "0.7.3",
+   "supplier": "Person: Michael7140hz (FunePI)",
+   "originator": "Organization: funeOS (seilent)",
+   "downloadLocation": "https://github.com/Michael7140hz/FunePI/tree/main",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-3.0-or-later",
+   "licenseDeclared": "GPL-3.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "primaryPackagePurpose": "APPLICATION",
+   "description": "Raspberry Pi 4/5 port of funeOS (Zune HD-style music player) with Bluetooth stack, Cockpit web panel, Samba share and nftables firewall.",
+   "externalRefs": [
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:github/Michael7140hz/FunePI@0.7.3"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-1",
+   "name": "libmad (Debian patches md_size.diff, length-check.patch)",
+   "versionInfo": "0.15.1b-11",
+   "downloadLocation": "https://deb.debian.org/debian/pool/main/libm/libmad/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-2.0-or-later",
+   "licenseDeclared": "GPL-2.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=Upstream is unmaintained. CVE-2017-8372/8373/8374 are fixed by the two Debian patches applied. CVE-2017-11552 and CVE-2018-7263 (crafted MP3, mad_decoder_run) do not apply: funeOS calls the low-level frame/synth API, not mad_decoder_run.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "bbfac3ed6bfbc2823d3775ebb931087371e142bb0e9bb1bee51a76a6e0078690"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-2",
+   "name": "FDK AAC",
+   "versionInfo": "2.0.3",
+   "downloadLocation": "https://github.com/mstorsjo/fdk-aac/archive/refs/tags/v2.0.3.tar.gz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LicenseRef-FDK-AAC",
+   "licenseDeclared": "LicenseRef-FDK-AAC",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static) and bluealsad; security=No open CVE against 2.0.3; it carries the AOSP fuzzing fixes. Decoder input is local music files and AAC over A2DP.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "e25671cd96b10bad896aa42ab91a695a9e573395262baed4e4a2ff178d6a3a78"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-3",
+   "name": "ALAC",
+   "versionInfo": "c38887c5",
+   "downloadLocation": "https://github.com/macosforge/alac",
+   "filesAnalyzed": false,
+   "licenseConcluded": "Apache-2.0",
+   "licenseDeclared": "Apache-2.0",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "98635ece42fb1c3fceb75eaa4b5164d866e09f0195b3e7ec4085f1123c5e272f"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-4",
+   "name": "libogg",
+   "versionInfo": "1.3.5",
+   "downloadLocation": "https://xiph.org/ogg/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "BSD-3-Clause",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-5",
+   "name": "Tremor (patched)",
+   "versionInfo": "820fb323",
+   "downloadLocation": "https://gitlab.xiph.org/xiph/tremor",
+   "filesAnalyzed": false,
+   "licenseConcluded": "BSD-3-Clause",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known for this revision.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "3974455fe776a41615f60e05c85733c1bb78bff310794cbb0236f8af4b44f583"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-6",
+   "name": "Opus",
+   "versionInfo": "1.5.2",
+   "downloadLocation": "https://opus-codec.org/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "BSD-3-Clause",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-7",
+   "name": "opusfile",
+   "versionInfo": "0.12",
+   "downloadLocation": "https://opus-codec.org/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "BSD-3-Clause",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "118d8601c12dd6a44f52423e68ca9083cc9f2bfe72da7a8c1acb22a80ae3550b"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-8",
+   "name": "WavPack",
+   "versionInfo": "5.9.0",
+   "downloadLocation": "https://github.com/dbry/WavPack",
+   "filesAnalyzed": false,
+   "licenseConcluded": "BSD-3-Clause",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=Current release. CVE-2026-53705 is in GStreamer's WavPack element, not in libwavpack.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "b5291bc4e6d69ebbd3da3800c5bf4a70f19bb92679b23e09b3b612c1e648d1ff"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-9",
+   "name": "libdemac (Rockbox, patched)",
+   "versionInfo": "a6b7321d",
+   "downloadLocation": "https://github.com/Rockbox/rockbox",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-2.0-or-later",
+   "licenseDeclared": "GPL-2.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-10",
+   "name": "tinyalsa (patched)",
+   "versionInfo": "2.0.0",
+   "downloadLocation": "https://github.com/tinyalsa/tinyalsa",
+   "filesAnalyzed": false,
+   "licenseConcluded": "BSD-3-Clause",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "573ae0b2d3480851c1d2a12503ead2beea27f92d44ed47b74b553ba947994ef1"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-11",
+   "name": "dr_flac (patched)",
+   "versionInfo": "dfe83776",
+   "downloadLocation": "https://github.com/mackron/dr_libs",
+   "filesAnalyzed": false,
+   "licenseConcluded": "Unlicense OR MIT-0",
+   "licenseDeclared": "Unlicense OR MIT-0",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "111144e778f55738db6851cb226015c419e00d04b916a09506d4856d9cff945c"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-12",
+   "name": "dr_wav",
+   "versionInfo": "0.14.7",
+   "downloadLocation": "https://github.com/mackron/dr_libs",
+   "filesAnalyzed": false,
+   "licenseConcluded": "Unlicense OR MIT-0",
+   "licenseDeclared": "Unlicense OR MIT-0",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=FunePI pins this newer copy for its stricter file parsing.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-13",
+   "name": "libjpeg-turbo (8-bit only)",
+   "versionInfo": "2.1.5.1",
+   "downloadLocation": "https://github.com/libjpeg-turbo/libjpeg-turbo/archive/refs/tags/2.1.5.1.tar.gz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "IJG AND BSD-3-Clause",
+   "licenseDeclared": "IJG AND BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=CVE-2023-2804 (12-bit lossless) does not apply: built without 12-bit support. Older CVEs are fixed before 2.1.5.1. Only the decoder is linked; input is album art.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "61846251941e5791005fb7face196eec24541fce04f12570c308557529e92c75"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-14",
+   "name": "libspng",
+   "versionInfo": "0.7.4",
+   "downloadLocation": "https://github.com/randy408/libspng",
+   "filesAnalyzed": false,
+   "licenseConcluded": "BSD-2-Clause",
+   "licenseDeclared": "BSD-2-Clause",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "47ec02be6c0a6323044600a9221b049f63e1953faf816903e7383d4dc4234487"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-15",
+   "name": "zlib",
+   "versionInfo": "1.3.1",
+   "downloadLocation": "https://zlib.net/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "Zlib",
+   "licenseDeclared": "Zlib",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static) and Bluetooth stack; security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-16",
+   "name": "Mbed TLS (ECDSA P-256 + SHA-256 subset only)",
+   "versionInfo": "3.6.7",
+   "downloadLocation": "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2",
+   "filesAnalyzed": false,
+   "licenseConcluded": "Apache-2.0 OR GPL-2.0-or-later",
+   "licenseDeclared": "Apache-2.0 OR GPL-2.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=3.6.7 fixes the July 2026 advisories (incl. CVE-2026-54435 ECC side channel). 3.6.8 lists further CVEs (e.g. CVE-2026-90469); this build has no TLS, X.509 or private keys (FD_NET=0, signature verify only), so exposure is minimal. Track 3.6.8 for the next funeOS sync.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-17",
+   "name": "stb_truetype (patched)",
+   "versionInfo": "6e9f34d5",
+   "downloadLocation": "https://github.com/nothings/stb",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT OR Unlicense",
+   "licenseDeclared": "MIT OR Unlicense",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=Parses bundled fonts only.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "ecd30b05e0dd4fea3a13c26810dd9e1992dc379049482c393d5a19e6b5090aab"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-18",
+   "name": "GNU FriBidi",
+   "versionInfo": "1.0.16",
+   "downloadLocation": "https://github.com/fribidi/fribidi",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LGPL-2.1-or-later",
+   "licenseDeclared": "LGPL-2.1-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-19",
+   "name": "HarfBuzz",
+   "versionInfo": "14.3.0",
+   "downloadLocation": "https://github.com/harfbuzz/harfbuzz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "16070d77cfc4ba1f1e7327e83bf9b3f55898081cabdb94e56a33e04fc8874eae"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-20",
+   "name": "QR Code generator (C)",
+   "versionInfo": "1.8.0",
+   "downloadLocation": "https://github.com/nayuki/QR-Code-generator",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "300eff07ee25baaa7578f20284411638154716379437391e7e689c0e6ce81403"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-21",
+   "name": "bs2b (ported)",
+   "versionInfo": "3.1.0",
+   "downloadLocation": "https://sourceforge.net/projects/bs2b/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "6aaafd81aae3898ee40148dd1349aab348db9bfae9767d0e66e0b07ddd4b2528"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-22",
+   "name": "libstdc++ / libgcc (GCC)",
+   "versionInfo": "14.2.0",
+   "downloadLocation": "https://gcc.gnu.org/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-3.0-or-later WITH GCC-exception-3.1",
+   "licenseDeclared": "GPL-3.0-or-later WITH GCC-exception-3.1",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=player; location=player binary /usr/bin/funeos (static); security=Runtime library exception; statically linked."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-23",
+   "name": "glibc (dynamic, from Pi OS)",
+   "versionInfo": "2.41 (trixie)",
+   "downloadLocation": "https://packages.debian.org/trixie/libc6",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LGPL-2.1-or-later",
+   "licenseDeclared": "LGPL-2.1-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=system; location=player (dynamic); security=Patched by Debian; keep the Pi updated with apt."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-24",
+   "name": "libasound2 / alsa-lib (dynamic)",
+   "versionInfo": "trixie",
+   "downloadLocation": "https://packages.debian.org/trixie/libasound2t64",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LGPL-2.1-or-later",
+   "licenseDeclared": "LGPL-2.1-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=system; location=player (dynamic); security=Debian-maintained."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-25",
+   "name": "libwayland-client (dynamic)",
+   "versionInfo": "trixie",
+   "downloadLocation": "https://packages.debian.org/trixie/libwayland-client0",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=system; location=player (dynamic); security=Debian-maintained."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-26",
+   "name": "libdbus-1 (dynamic)",
+   "versionInfo": "trixie",
+   "downloadLocation": "https://packages.debian.org/trixie/libdbus-1-3",
+   "filesAnalyzed": false,
+   "licenseConcluded": "AFL-2.1 OR GPL-2.0-or-later",
+   "licenseDeclared": "AFL-2.1 OR GPL-2.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=system; location=player (dynamic); security=Debian-maintained."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-27",
+   "name": "BlueZ (+28 upstream security patches 90-01..90-28)",
+   "versionInfo": "5.87",
+   "downloadLocation": "https://www.kernel.org/pub/linux/bluetooth/bluez-5.87.tar.xz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-2.0-or-later",
+   "licenseDeclared": "GPL-2.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=5.87 contains the CVE-2026-19774 (A2DP) fix. The 2026 CVEs CVE-2026-80186 (EIR name), CVE-2026-80185 (sdp-xml), CVE-2026-75032 and CVE-2026-85218 (AVRCP) are covered by patches 90-01, 90-02/10/11, 90-03/16 and 90-05. CVE-2026-105460 is in btmon, which is not installed. Older AVRCP CVE-2023-44431/51580/51589 are fixed upstream before 5.87. Debian trixie's own BlueZ 5.82 is masked, not used.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "26bdcf2cebd7310c6f598850606b037ef0c515fe6608ebc54d22c50c4c32b35f"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-28",
+   "name": "bluez-alsa (BlueALSA)",
+   "versionInfo": "5.0.0",
+   "downloadLocation": "https://github.com/arkq/bluez-alsa/archive/refs/tags/v5.0.0.tar.gz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=CVE-2026-101887 (LC3plus decoder divide-by-zero) does not apply: LC3plus is not built.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "e1249cbebd24925c977814f62adab71f2ebd771e28e6a4ac58bb1ac97ce3beb5"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-29",
+   "name": "GLib",
+   "versionInfo": "2.88.4",
+   "downloadLocation": "https://download.gnome.org/sources/glib/2.88/glib-2.88.4.tar.xz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LGPL-2.1-or-later",
+   "licenseDeclared": "LGPL-2.1-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=Current stable.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "25fd169f3b2f91fe2391ad297883ce0fcf30c69fc789ffd1c9672d1332b1c5a8"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-30",
+   "name": "PCRE2",
+   "versionInfo": "10.49",
+   "downloadLocation": "https://github.com/PCRE2Project/pcre2",
+   "filesAnalyzed": false,
+   "licenseConcluded": "BSD-3-Clause WITH PCRE2-exception",
+   "licenseDeclared": "BSD-3-Clause WITH PCRE2-exception",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-31",
+   "name": "libffi",
+   "versionInfo": "3.8.0",
+   "downloadLocation": "https://github.com/libffi/libffi",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "7da3e2d9a171eb0a038f592ecad3ff2bb2550f3496d87b3b29ad0cf4430c0db4"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-32",
+   "name": "D-Bus (libdbus + private bus daemon)",
+   "versionInfo": "1.16.2",
+   "downloadLocation": "https://dbus.freedesktop.org/releases/dbus/dbus-1.16.2.tar.xz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "AFL-2.1 OR GPL-2.0-or-later",
+   "licenseDeclared": "AFL-2.1 OR GPL-2.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "0ba2a1a4b16afe7bceb2c07e9ce99a8c2c3508e5dec290dbb643384bd6beb7e2"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-33",
+   "name": "Expat",
+   "versionInfo": "2.9.0",
+   "downloadLocation": "https://github.com/libexpat/libexpat",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=Current release.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "1e6371862cc31999b368c3b89b49994f0677e1bab5f1b2b85ae3741f5d803051"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-34",
+   "name": "SBC",
+   "versionInfo": "2.2",
+   "downloadLocation": "https://www.kernel.org/pub/linux/bluetooth/sbc-2.2.tar.xz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LGPL-2.1-or-later",
+   "licenseDeclared": "LGPL-2.1-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "a1ada76ef35e5af9c2fbd063754dc9e37a8d989417c6eb1ecebb089b1383ae9e"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-35",
+   "name": "alsa-lib",
+   "versionInfo": "1.2.16.1",
+   "downloadLocation": "https://www.alsa-project.org/files/pub/lib/alsa-lib-1.2.16.1.tar.bz2",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LGPL-2.1-or-later",
+   "licenseDeclared": "LGPL-2.1-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "f740db7f488255944ffd4428416ee3390a96742856916433df468c281436480e"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-36",
+   "name": "alsa-utils (aplay only)",
+   "versionInfo": "1.2.16",
+   "downloadLocation": "https://www.alsa-project.org/files/pub/utils/alsa-utils-1.2.16.tar.bz2",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-2.0-or-later",
+   "licenseDeclared": "GPL-2.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "092399d5e8749a1d5e188e393157521cec4b75693b60ebb79bbce728cff2232c"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-37",
+   "name": "libopenaptx",
+   "versionInfo": "0.2.1",
+   "downloadLocation": "https://github.com/pali/libopenaptx",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LGPL-2.1-or-later",
+   "licenseDeclared": "LGPL-2.1-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "a19b3b642def6f86441b73dd4efda6e6f13d49e7e2d6e5e91cc7eb464ebb505a"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-38",
+   "name": "ldacBT",
+   "versionInfo": "6579bd58",
+   "downloadLocation": "https://github.com/EHfive/ldacBT",
+   "filesAnalyzed": false,
+   "licenseConcluded": "Apache-2.0",
+   "licenseDeclared": "Apache-2.0",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-39",
+   "name": "libldac",
+   "versionInfo": "82b6a1ab",
+   "downloadLocation": "https://android.googlesource.com/platform/external/libldac",
+   "filesAnalyzed": false,
+   "licenseConcluded": "Apache-2.0",
+   "licenseDeclared": "Apache-2.0",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-40",
+   "name": "libldac decoder (open-vela)",
+   "versionInfo": "6e0474c9",
+   "downloadLocation": "https://github.com/open-vela/external_libldac",
+   "filesAnalyzed": false,
+   "licenseConcluded": "Apache-2.0",
+   "licenseDeclared": "Apache-2.0",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=None known."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-41",
+   "name": "ncurses",
+   "versionInfo": "6.6",
+   "downloadLocation": "https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "X11",
+   "licenseDeclared": "X11",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static) (bluetoothctl); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-42",
+   "name": "GNU Readline",
+   "versionInfo": "8.3",
+   "downloadLocation": "https://ftp.gnu.org/gnu/readline/readline-8.3.tar.gz",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-3.0-or-later",
+   "licenseDeclared": "GPL-3.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static) (bluetoothctl); security=None known.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-43",
+   "name": "glibc (static, Ubuntu 24.04 sysroot)",
+   "versionInfo": "2.39",
+   "downloadLocation": "https://packages.ubuntu.com/noble/libc6-dev",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LGPL-2.1-or-later",
+   "licenseDeclared": "LGPL-2.1-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=bt; location=Bluetooth stack /usr/lib/funeos/bt (static); security=Static copy: does not get apt updates. 2026 glibc CVEs (CVE-2026-4437/4438, -5435, -6238) are in the DNS resolver; the BT daemons never resolve host names, and CVE-2026-86805/95818 are in the dynamic loader, which static binaries do not use. Rebuild against a patched sysroot when convenient."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-44",
+   "name": "Gabarito font",
+   "versionInfo": "1f3fb39d",
+   "downloadLocation": "https://github.com/naipefoundry/gabarito",
+   "filesAnalyzed": false,
+   "licenseConcluded": "OFL-1.1",
+   "licenseDeclared": "OFL-1.1",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=data; location=/usr/share/funeos; security=n/a"
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-45",
+   "name": "Selawik font",
+   "versionInfo": "1.01",
+   "downloadLocation": "https://github.com/microsoft/Selawik",
+   "filesAnalyzed": false,
+   "licenseConcluded": "OFL-1.1",
+   "licenseDeclared": "OFL-1.1",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=data; location=/usr/share/funeos; security=n/a",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-46",
+   "name": "Noto Sans Arabic / Hebrew, Noto Serif JP, Noto Sans CJK subset",
+   "versionInfo": "pinned",
+   "downloadLocation": "https://github.com/notofonts",
+   "filesAnalyzed": false,
+   "licenseConcluded": "OFL-1.1",
+   "licenseDeclared": "OFL-1.1",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=data; location=/usr/share/funeos; security=n/a"
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-47",
+   "name": "Nanum Gothic (Korean fallback)",
+   "versionInfo": "20140930",
+   "downloadLocation": "https://sources.debian.org/data/main/f/fonts-nanum/20140930-1/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "OFL-1.1",
+   "licenseDeclared": "OFL-1.1",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=data; location=/usr/share/funeos; security=n/a",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "9a83877e343381d01b0b39a83be28fa4ece1309e73583663feb656a3da2a0ad2"
+    }
+   ]
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-48",
+   "name": "Unicode data (ICU)",
+   "versionInfo": "ddc6b669",
+   "downloadLocation": "https://github.com/unicode-org/icu",
+   "filesAnalyzed": false,
+   "licenseConcluded": "Unicode-3.0",
+   "licenseDeclared": "Unicode-3.0",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=data; location=player binary /usr/bin/funeos (static); security=n/a"
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-49",
+   "name": "cage",
+   "versionInfo": "trixie",
+   "downloadLocation": "https://packages.debian.org/trixie/cage",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=apt; location=install.sh; security=Kiosk compositor; Debian-maintained."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-50",
+   "name": "wlr-randr, alsa-utils, kbd, python3, dbus-user-session, dbus-daemon",
+   "versionInfo": "trixie",
+   "downloadLocation": "https://packages.debian.org/trixie/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=apt; location=install.sh; security=Debian-maintained."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-51",
+   "name": "PipeWire, pipewire-alsa, WirePlumber",
+   "versionInfo": "trixie",
+   "downloadLocation": "https://packages.debian.org/trixie/pipewire",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=apt; location=install.sh; security=trixie's 1.4.2: CVE-2026-14330 and CVE-2026-5674 are in pipewire-pulse and CVE-2026-14324 in the RAOP module, neither installed nor loaded. CVE-2026-133004 has no details yet; PipeWire only listens on a local socket for the funeos account."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-52",
+   "name": "Cockpit (cockpit-ws, cockpit-bridge, cockpit-system)",
+   "versionInfo": "372 (trixie-backports)",
+   "downloadLocation": "https://packages.debian.org/trixie-backports/cockpit",
+   "filesAnalyzed": false,
+   "licenseConcluded": "LGPL-2.1-or-later",
+   "licenseDeclared": "LGPL-2.1-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=apt; location=install-admin.sh; security=Installed from trixie-backports because trixie's 337 has open no-login DoS CVEs (CVE-2026-91147/91149/91150). CVE-2026-155065 (cookie-name XSS needing a sibling host on the same domain) is unfixed upstream; FunePI is reached by LAN IP/hostname with no shared parent domain, and the firewall limits port 9090 to the LAN."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-53",
+   "name": "Samba (smbd only, standalone)",
+   "versionInfo": "2:4.22.11+dfsg-0+deb13u3 or later",
+   "downloadLocation": "https://packages.debian.org/trixie/samba",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-3.0-or-later",
+   "licenseDeclared": "GPL-3.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=apt; location=install-admin.sh; security=December 2026 releases: trixie security 2:4.22.11+dfsg-0+deb13u3 fixes CVE-2026-120972 (session reauth) and CVE-2026-125632 (svcctl leak); run apt upgrade. CVE-2026-135107 (named-pipe memory) needs a logged-in user. AD DC CVEs do not apply (standalone server). smb.conf sets restrict anonymous = 2, map to guest = never, SMB3 with signing, no nmbd."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-54",
+   "name": "nftables, sudo",
+   "versionInfo": "trixie",
+   "downloadLocation": "https://packages.debian.org/trixie/nftables",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-2.0-only",
+   "licenseDeclared": "GPL-2.0-only",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=apt; location=install-admin.sh; security=Debian-maintained."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-55",
+   "name": "GCC (cross, Ubuntu 24.04 host) / gcc-14 on Pi",
+   "versionInfo": "14.2.0",
+   "downloadLocation": "https://gcc.gnu.org/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "GPL-3.0-or-later",
+   "licenseDeclared": "GPL-3.0-or-later",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=build; location=build only; security=Not shipped."
+  },
+  {
+   "SPDXID": "SPDXRef-Pkg-56",
+   "name": "fontTools",
+   "versionInfo": "4.63.0",
+   "downloadLocation": "https://pypi.org/project/fonttools/",
+   "filesAnalyzed": false,
+   "licenseConcluded": "MIT",
+   "licenseDeclared": "MIT",
+   "copyrightText": "NOASSERTION",
+   "comment": "group=build; location=build only (font subsetting); security=Not shipped.",
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "445af2eab030a16b9171ea8bdda7ebf7d96bda2df88ee182a464252f6e05e20d"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "spdxElementId": "SPDXRef-DOCUMENT",
+   "relationshipType": "DESCRIBES",
+   "relatedSpdxElement": "SPDXRef-FunePI"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-1"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-2"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-3"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-4"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-5"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-6"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-7"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-8"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-9"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-10"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-11"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-12"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-13"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-14"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-15"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-16"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-17"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-18"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-19"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-20"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-21"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-22"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DYNAMIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-23"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DYNAMIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-24"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DYNAMIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-25"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DYNAMIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-26"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-27"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-28"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-29"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-30"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-31"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-32"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-33"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-34"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-35"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-36"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-37"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-38"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-39"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-40"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-41"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-42"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "STATIC_LINK",
+   "relatedSpdxElement": "SPDXRef-Pkg-43"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "CONTAINS",
+   "relatedSpdxElement": "SPDXRef-Pkg-44"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "CONTAINS",
+   "relatedSpdxElement": "SPDXRef-Pkg-45"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "CONTAINS",
+   "relatedSpdxElement": "SPDXRef-Pkg-46"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "CONTAINS",
+   "relatedSpdxElement": "SPDXRef-Pkg-47"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "CONTAINS",
+   "relatedSpdxElement": "SPDXRef-Pkg-48"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DEPENDS_ON",
+   "relatedSpdxElement": "SPDXRef-Pkg-49"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DEPENDS_ON",
+   "relatedSpdxElement": "SPDXRef-Pkg-50"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DEPENDS_ON",
+   "relatedSpdxElement": "SPDXRef-Pkg-51"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DEPENDS_ON",
+   "relatedSpdxElement": "SPDXRef-Pkg-52"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DEPENDS_ON",
+   "relatedSpdxElement": "SPDXRef-Pkg-53"
+  },
+  {
+   "spdxElementId": "SPDXRef-FunePI",
+   "relationshipType": "DEPENDS_ON",
+   "relatedSpdxElement": "SPDXRef-Pkg-54"
+  },
+  {
+   "spdxElementId": "SPDXRef-Pkg-55",
+   "relationshipType": "BUILD_TOOL_OF",
+   "relatedSpdxElement": "SPDXRef-FunePI"
+  },
+  {
+   "spdxElementId": "SPDXRef-Pkg-56",
+   "relationshipType": "BUILD_TOOL_OF",
+   "relatedSpdxElement": "SPDXRef-FunePI"
+  }
+ ]
+}

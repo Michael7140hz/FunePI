@@ -1,0 +1,1059 @@
+From 2c90ab1c6661705592566268b4ab585cda28a0f4 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 16:13:42 -0600
+Subject: [PATCH 34/35] rpi: comments for maintainers (web panel helper and
+ page, Bluetooth control, systemd units, player changes)
+
+---
+ build/rpi/admin/cockpit/funepi/funepi.js      | 50 +++++++++++++++++++
+ build/rpi/admin/cockpit/funepi/index.html     |  7 +++
+ build/rpi/admin/funepi-firewall.service       |  3 ++
+ build/rpi/admin/funepi-helper                 | 50 ++++++++++++++++++-
+ build/rpi/files/bt/funeos-btctl               |  1 +
+ build/rpi/files/bt/funeos-btctl-server        | 14 ++++++
+ build/rpi/files/bt/main.conf                  |  7 +++
+ build/rpi/files/bt/system.d/org.bluealsa.conf |  3 ++
+ .../rpi/files/bt/units/funeos-bt-bus.service  |  5 ++
+ build/rpi/files/bt/units/funeos-btctl.socket  |  4 ++
+ .../rpi/files/bt/units/funeos-btctl@.service  |  5 ++
+ build/rpi/files/funeos.service                |  5 ++
+ player/audio/build.sh                         |  1 +
+ player/board/board.h                          |  3 ++
+ player/ui/app.cpp                             |  2 +
+ player/ui/btpage.cpp                          |  6 ++-
+ player/ui/mvmanuscript.cpp                    |  1 +
+ player/ui/tokens.h                            |  2 +-
+ 18 files changed, 166 insertions(+), 3 deletions(-)
+
+diff --git a/build/rpi/admin/cockpit/funepi/funepi.js b/build/rpi/admin/cockpit/funepi/funepi.js
+index 36f55f6b..9d464a3c 100644
+--- a/build/rpi/admin/cockpit/funepi/funepi.js
++++ b/build/rpi/admin/cockpit/funepi/funepi.js
+@@ -19,6 +19,7 @@ const state = { path: "", status: null, admin: false, user: "", host: "" };
+ 
+ /* ---- small helpers ---------------------------------------------------------- */
+ 
++// Build a DOM element: props sets attributes, "text" sets textContent (never HTML), on* adds listeners.
+ function el(tag, props, ...kids) {
+     const e = document.createElement(tag);
+     for (const [k, v] of Object.entries(props || {})) {
+@@ -32,6 +33,7 @@ function el(tag, props, ...kids) {
+     return e;
+ }
+ 
++// Run one funepi-helper command through Cockpit; resolves with its JSON answer, rejects with its {error} text. root: ask for admin access.
+ function run(args, opts = {}) {
+     return new Promise((resolve, reject) => {
+         const o = { err: "message" };
+@@ -46,6 +48,7 @@ function run(args, opts = {}) {
+     });
+ }
+ 
++// Human-readable size in decimal units (KB = 1000 bytes), as the file browser shows it.
+ function bytes(n) {
+     if (!n) return "0 B";
+     const u = ["B", "KB", "MB", "GB", "TB"];
+@@ -53,16 +56,19 @@ function bytes(n) {
+     return (n / Math.pow(1000, i)).toFixed(i > 1 ? 1 : 0) + " " + u[i];
+ }
+ 
++// Short duration like "3d 4h" or "12m" for the uptime tile.
+ function ago(seconds) {
+     const d = Math.floor(seconds / 86400), h = Math.floor(seconds / 3600) % 24, m = Math.floor(seconds / 60) % 60;
+     return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+ }
+ 
++// Show a status line under a form; kind "ok" or "bad" colours it.
+ function setStatus(node, text, kind) {
+     node.textContent = text || "";
+     node.className = "status" + (kind ? " " + kind : "");
+ }
+ 
++// Disable a button while its request runs and show LABEL; restores the text (and the admin-only state) afterwards.
+ function busy(btn, on, label) {
+     if (!btn) return;
+     if (on) {
+@@ -77,6 +83,7 @@ function busy(btn, on, label) {
+     }
+ }
+ 
++// Show the page's modal dialog; resolves true (or the typed text when INPUT is given) on ok, null on cancel.
+ function dialog({ title, text, ok = "ok", input = null, danger = false }) {
+     const d = $("dialog");
+     $("dialog-title").textContent = title;
+@@ -98,6 +105,7 @@ function dialog({ title, text, ok = "ok", input = null, danger = false }) {
+ const TABS = ["setup", "music", "player", "updates", "system"];
+ const loaders = {};
+ 
++// Switch to tab NAME and run its loader to refresh what it shows.
+ function show(name) {
+     for (const t of TABS) {
+         $("tab-" + t).setAttribute("aria-selected", String(t === name));
+@@ -107,6 +115,7 @@ function show(name) {
+     if (loaders[name]) loaders[name]();
+ }
+ 
++// Wire the tab buttons, with left/right arrow keys moving between visible tabs.
+ function initTabs() {
+     for (const t of TABS) $("tab-" + t).addEventListener("click", () => show(t));
+     document.querySelector(".pivots").addEventListener("keydown", e => {
+@@ -121,6 +130,7 @@ function initTabs() {
+ 
+ /* ---- administrative access -------------------------------------------------- */
+ 
++// Enable the admin-only buttons when Cockpit's administrative access is on, and show the hint when it's off.
+ function applyAdmin() {
+     $("admin-hint").hidden = state.admin;
+     for (const b of document.querySelectorAll("[data-admin]")) if (!b.dataset.busy) b.disabled = !state.admin;
+@@ -131,11 +141,13 @@ function applyAdmin() {
+ const coverQueue = [];
+ let coverActive = 0;
+ 
++// Queue a folder's cover image to load into IMG (at most three load at once).
+ function loadCover(rel, img) {
+     coverQueue.push([rel, img]);
+     pumpCovers();
+ }
+ 
++// Load queued covers: ask the helper for the cover's path, read it through Cockpit (max 3 MB) and show it as a data: URL.
+ function pumpCovers() {
+     while (coverActive < 3 && coverQueue.length) {
+         const [rel, img] = coverQueue.shift();
+@@ -165,14 +177,17 @@ const coverObserver = "IntersectionObserver" in window
+     }, { rootMargin: "300px" })
+     : null;
+ 
++// Join a library-relative folder and a name ("" is the library itself).
+ function relJoin(a, b) { return a ? a + "/" + b : b; }
+ 
++// Pick one of five tile colours from a folder name, so a folder without cover art keeps the same colour.
+ function hue(name) {
+     let h = 0;
+     for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+     return "c" + (h % 5);
+ }
+ 
++// List a library folder and draw it (folders as tiles, files as rows); falls back to the library root if the folder is gone.
+ async function loadMusic(path = state.path) {
+     let r;
+     try {
+@@ -198,6 +213,7 @@ async function loadMusic(path = state.path) {
+     loadUsage();
+ }
+ 
++// Draw the breadcrumb path (library > artist > album) with a button for each level.
+ function drawCrumbs() {
+     const parts = state.path ? state.path.split("/") : [];
+     const kids = [el("button", { text: "library", onclick: () => loadMusic(""), "aria-current": parts.length ? null : "page" })];
+@@ -209,6 +225,7 @@ function drawCrumbs() {
+     $("crumbs").replaceChildren(...kids);
+ }
+ 
++// One folder tile: cover or coloured letter, name, song count, rename and delete buttons.
+ function drawTile(f) {
+     const rel = relJoin(state.path, f.name);
+     const img = el("img", { alt: "", hidden: true });
+@@ -223,6 +240,7 @@ function drawTile(f) {
+             el("button", { class: "iconbtn", title: "delete", "aria-label": `delete ${f.name}`, text: "✕", onclick: () => deleteItem(rel, f.name, true) })));
+ }
+ 
++// One file row: track number for audio, name, size, rename and delete buttons.
+ function drawRow(f, i) {
+     const rel = relJoin(state.path, f.name);
+     return el("li", { class: "kind-" + f.kind },
+@@ -234,6 +252,7 @@ function drawRow(f, i) {
+             el("button", { class: "btn small ghost danger", text: "delete", onclick: () => deleteItem(rel, f.name, false) })));
+ }
+ 
++// Ask for a new name and rename the file or folder.
+ async function renameItem(rel, name) {
+     const to = await dialog({ title: "rename", text: name, ok: "rename", input: name });
+     if (!to || to === name) return;
+@@ -241,6 +260,7 @@ async function renameItem(rel, name) {
+     loadMusic();
+ }
+ 
++// Confirm, then delete the file or folder (with everything in it).
+ async function deleteItem(rel, name, folder) {
+     const yes = await dialog({
+         title: `delete ${folder ? "folder" : "file"}?`,
+@@ -252,6 +272,7 @@ async function deleteItem(rel, name, folder) {
+     loadMusic();
+ }
+ 
++// Ask for a name and create a folder in the current one.
+ async function newFolder() {
+     const name = await dialog({ title: "new folder", text: "for an artist or an album", ok: "create", input: "" });
+     if (!name) return;
+@@ -259,6 +280,7 @@ async function newFolder() {
+     loadMusic();
+ }
+ 
++// Show the library's song count, size and free space under the browser.
+ async function loadUsage() {
+     try {
+         const u = await run(["music-usage"]);
+@@ -274,6 +296,7 @@ async function loadUsage() {
+ 
+ const queue = { items: [], running: false, done: 0, total: 0, sent: 0, bytes: 0 };
+ 
++// Add picked or dropped files to the upload queue (hidden files skipped, non-music files counted and skipped) and start it.
+ function enqueue(list) {
+     let skipped = 0;
+     for (const { file, name } of list) {
+@@ -292,11 +315,13 @@ function enqueue(list) {
+     if (!queue.running) pumpQueue();
+ }
+ 
++// Update the upload queue's title and progress bar.
+ function drawQueue() {
+     $("queue-title").textContent = queue.running ? `adding ${Math.min(queue.done + 1, queue.total)} of ${queue.total}` : `added ${queue.done} of ${queue.total}`;
+     $("queue-bar").style.width = (queue.bytes ? Math.round((queue.sent / queue.bytes) * 100) : 100) + "%";
+ }
+ 
++// Upload FILE to PATH on the Pi through Cockpit's fsreplace1 channel in 64 KiB messages, pausing every 4 MB so the Pi keeps up. Refuses to overwrite unless opts.overwrite.
+ function writeFile(path, file, onSent, opts = {}) {
+     return new Promise((resolve, reject) => {
+         const o = { payload: "fsreplace1", path, binary: true };
+@@ -323,6 +348,7 @@ function writeFile(path, file, onSent, opts = {}) {
+     });
+ }
+ 
++// Upload the queued files one at a time: the helper checks the target path, then the file is written and made readable by the player.
+ async function pumpQueue() {
+     queue.running = true;
+     while (queue.items.length) {
+@@ -355,6 +381,7 @@ async function pumpQueue() {
+     loadMusic();
+ }
+ 
++// Collect the files inside a dropped folder (recursively), keeping their relative paths.
+ function readEntry(entry, prefix, out) {
+     return new Promise(resolve => {
+         if (entry.isFile) {
+@@ -372,6 +399,7 @@ function readEntry(entry, prefix, out) {
+     });
+ }
+ 
++// Wire the music tab: add files, add a folder, new folder, the upload queue and drag-and-drop.
+ function initMusic() {
+     $("btn-add-files").addEventListener("click", () => $("pick-files").click());
+     $("btn-add-folder").addEventListener("click", () => $("pick-folder").click());
+@@ -409,11 +437,13 @@ function initMusic() {
+ 
+ /* ---- player ----------------------------------------------------------------- */
+ 
++// Fetch the helper's status (player state, settings, cards, version, setup state) and keep it in state.status.
+ async function loadStatus() {
+     try { state.status = await run(["status"]); } catch (e) { state.status = null; }
+     return state.status;
+ }
+ 
++// Fill the player tab: running state, rotation, display output, sound card, touch rotation and display mode.
+ async function loadPlayer() {
+     const s = await loadStatus();
+     if (!s) return;
+@@ -442,6 +472,7 @@ async function loadPlayer() {
+ 
+ const modeState = { output: "", value: "auto" };
+ 
++// Fill the display-mode list with the connected output's modes at 60 and 50 Hz, and show the matching kernel video= setting.
+ async function loadModes(s) {
+     let r = { outputs: [], current: {} };
+     try { r = await run(["display-modes"]); } catch (e) { /* leave it on automatic */ }
+@@ -466,6 +497,7 @@ async function loadModes(s) {
+     show();
+ }
+ 
++// Wire the player tab: restart button and the settings form (saved through config-set, display mode through set-display-mode).
+ function initPlayer() {
+     $("btn-restart").addEventListener("click", async e => {
+         busy(e.target, true, "restarting…");
+@@ -501,6 +533,7 @@ function initPlayer() {
+ 
+ /* ---- background jobs (updates, storage) --------------------------------------- */
+ 
++// Stream a background job's journal into LOGNODE and resolve true when the job ends well, false when it fails.
+ function followJob(unit, logNode) {
+     logNode.hidden = false;
+     logNode.textContent = "";
+@@ -528,6 +561,7 @@ function followJob(unit, logNode) {
+ 
+ let pendingPackage = null;
+ 
++// Fill the updates tab: installed funeOS version, release URL and the restart-needed banner.
+ async function loadUpdates() {
+     const s = await loadStatus();
+     if (!s) return;
+@@ -536,6 +570,7 @@ async function loadUpdates() {
+     $("reboot-banner").hidden = !s.reboot_required;
+ }
+ 
++// Show the checksum step for a downloaded or uploaded package, with the expected SHA-256 filled in when known.
+ function showVerify(file, sha, note) {
+     pendingPackage = file;
+     $("verify").hidden = false;
+@@ -544,6 +579,7 @@ function showVerify(file, sha, note) {
+     setStatus($("funeos-status"), note || "", note && note.startsWith("checksum matches") ? "ok" : "");
+ }
+ 
++// Wire the updates tab: download the release, upload a package, verify and install it, and check and install OS updates.
+ function initUpdates() {
+     $("btn-fetch").addEventListener("click", async e => {
+         busy(e.target, true, "downloading…");
+@@ -631,6 +667,7 @@ function initUpdates() {
+ 
+ /* ---- system ----------------------------------------------------------------- */
+ 
++// Fill the system tab's tiles (model, OS, uptime, temperature, memory, storage, address, firewall) and share state.
+ async function loadSystem() {
+     let i;
+     try { i = await run(["sys-info"]); } catch (e) { return; }
+@@ -651,6 +688,7 @@ async function loadSystem() {
+     if (s) $("store-state").textContent = s.mount ? "music is on a usb drive" : "music is on the sd card";
+ }
+ 
++// Wire the system tab: music share password, links to Cockpit pages and re-running setup.
+ function initSystem() {
+     $("share-form").addEventListener("submit", async e => {
+         e.preventDefault();
+@@ -672,6 +710,7 @@ function initSystem() {
+     loaders.system = loadSystem;
+ }
+ 
++// Restart and shut-down buttons anywhere on the page (data-power), each confirmed first.
+ function initPower() {
+     document.addEventListener("click", async e => {
+         const b = e.target.closest("[data-power]");
+@@ -692,9 +731,12 @@ function initPower() {
+ const setup = { step: 0, dac: "", rotate: "90", output: "", store: "sd", copy: true, drives: [], applied: false };
+ const LAST = 5;
+ 
++// All radio buttons of a group.
+ function radios(name) { return [...document.querySelectorAll(`input[name="${name}"]`)]; }
++// The value of a radio group's checked button, or "".
+ function picked(name) { const r = radios(name).find(x => x.checked); return r ? r.value : ""; }
+ 
++// Show setup step N (0 = welcome, 5 = summary) and load what that step needs.
+ function setupGo(n) {
+     setup.step = Math.max(0, Math.min(LAST, n));
+     for (const s of document.querySelectorAll(".step")) s.hidden = Number(s.dataset.step) !== setup.step;
+@@ -712,6 +754,7 @@ function setupGo(n) {
+     if (setup.step === LAST) drawSummary();
+ }
+ 
++// Start setup from the current settings (DAC, rotation, output) and fill in the share address and user name.
+ async function loadSetup() {
+     const s = state.status || await loadStatus();
+     if (!s) return;
+@@ -727,6 +770,7 @@ async function loadSetup() {
+     setupGo(setup.step);
+ }
+ 
++// Fill the setup's display-output list with the connected outputs.
+ async function loadOutputs() {
+     let r = { outputs: [], current: setup.output };
+     try { r = await run(["outputs"]); } catch (e) { /* keep automatic */ }
+@@ -737,6 +781,7 @@ async function loadOutputs() {
+     $("s-output").value = setup.output;
+ }
+ 
++// Fill the setup's music-storage step with the SD card and every usable USB drive.
+ async function loadDrives() {
+     $("s-drives-note").textContent = "looking for drives…";
+     let r;
+@@ -759,6 +804,7 @@ async function loadDrives() {
+     $("s-copy-box").hidden = setup.store === "sd";
+ }
+ 
++// Show the setup choices on the last step before they are applied.
+ function drawSummary() {
+     const dacName = { boss: "allo boss", katana: "allo katana", none: "no dac hat" }[setup.dac] || "not chosen";
+     const d = setup.drives.find(x => x.path === setup.store);
+@@ -771,6 +817,7 @@ function drawSummary() {
+     $("s-summary").replaceChildren(...rows.map(([k, v]) => el("li", {}, el("span", { text: k }), el("span", { text: v }))));
+ }
+ 
++// Return why the current setup step can't continue, or "" when it can.
+ function setupValid() {
+     if (setup.step === 1 && !picked("s-dac")) return "pick the dac hat that's fitted";
+     if (setup.step === 4) {
+@@ -781,6 +828,7 @@ function setupValid() {
+     return "";
+ }
+ 
++// Apply the setup choices in order (DAC, screen, share password, music storage), logging each step, then mark setup done.
+ async function applySetup(btn) {
+     const s = state.status || await loadStatus();
+     if (!s) { setStatus($("s-status"), "couldn't read the player's settings", "bad"); return; }
+@@ -824,6 +872,7 @@ async function applySetup(btn) {
+     busy(btn, false);
+ }
+ 
++// Wire the setup steps: next, back, skip, choices and apply. Rotation applies immediately so the panel can be checked.
+ function initSetup() {
+     $("s-next").addEventListener("click", () => {
+         const problem = setupValid();
+@@ -857,6 +906,7 @@ function initSetup() {
+ 
+ /* ---- start ------------------------------------------------------------------ */
+ 
++// Page start: wire every tab, track admin access, read the user and host name, and open setup until it has been done once.
+ async function start() {
+     initTabs();
+     initMusic();
+diff --git a/build/rpi/admin/cockpit/funepi/index.html b/build/rpi/admin/cockpit/funepi/index.html
+index 2038bde0..26610e42 100644
+--- a/build/rpi/admin/cockpit/funepi/index.html
++++ b/build/rpi/admin/cockpit/funepi/index.html
+@@ -1,4 +1,11 @@
+ <!DOCTYPE html>
++<!-- FunePI web panel: the page Cockpit shows under "FunePI" (installed to
++     /usr/share/cockpit/funepi). Tabs: setup (first run), music (upload and organise the
++     library), player (rotation, display, sound card), updates (funeOS and Pi OS), system.
++     funepi.js draws it and sends every request through /usr/libexec/funepi/funepi-helper,
++     which checks it; manifest.json sets a strict content security policy (no outside
++     scripts, images only from the Pi). Buttons marked data-admin need Cockpit's
++     administrative access. -->
+ <html lang="en">
+ <head>
+     <meta charset="utf-8">
+diff --git a/build/rpi/admin/funepi-firewall.service b/build/rpi/admin/funepi-firewall.service
+index 2ddd3217..464977dc 100644
+--- a/build/rpi/admin/funepi-firewall.service
++++ b/build/rpi/admin/funepi-firewall.service
+@@ -1,3 +1,6 @@
++# FunePI: loads the nftables rules from /usr/local/sbin/funepi-firewall before the network
++# comes up, so the web panel (Cockpit, port 9090) and the Music share (Samba) answer only on
++# the home network (private address ranges). "--off" removes FunePI's table again.
+ [Unit]
+ Description=FunePI firewall: web panel and Music share for the home network only
+ Documentation=file:///opt/funeos/README.md
+diff --git a/build/rpi/admin/funepi-helper b/build/rpi/admin/funepi-helper
+index 866b3161..810a3399 100755
+--- a/build/rpi/admin/funepi-helper
++++ b/build/rpi/admin/funepi-helper
+@@ -46,6 +46,12 @@ import sys
+ import tarfile
+ import time
+ 
++# Files and folders this helper reads or writes:
++#   CONF          player settings (rotation, output, card, ...), read by funeos.service at start
++#   INSTALL_CONF  choices made at install/setup (DAC, user, rotation), reused by self-updates
++#   UPDATE_CONF   optional URL= override for "get the latest release"
++#   UPLOADS       where the web page uploads update packages (root and the funeos group)
++#   STAGING       root-only copies of verified packages, unpacked there and installed from there
+ CONF = "/etc/funeos/funeos.conf"
+ INSTALL_CONF = "/etc/funeos/install.conf"
+ UPDATE_CONF = "/etc/funepi/update.conf"
+@@ -56,6 +62,7 @@ DEFAULT_UPDATE_URL = "https://github.com/Michael7140hz/FunePI/raw/main/release/f
+ MAX_PACKAGE = 300 * 1024 * 1024
+ MAX_COVER = 3 * 1024 * 1024
+ 
++# File types the music browser accepts for upload (anything else is refused).
+ AUDIO = {".mp3", ".flac", ".wav", ".aif", ".aiff", ".aifc", ".caf", ".m4a", ".mp4", ".m4b", ".alac",
+          ".aac", ".ogg", ".oga", ".opus", ".wv"}
+ IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
+@@ -71,29 +78,34 @@ SETTINGS = {
+     "FUNEOS_TOUCH_ROTATE": re.compile(r"(|0|90|180|270)"),
+     "FUNEOS_MODE": re.compile(r"(|[0-9]{3,4}x[0-9]{3,4}@[0-9]{2,3})"),
+ }
++# Background jobs (transient systemd units) the page may start and poll.
+ UNITS = {"funepi-os-upgrade", "funepi-funeos-update", "funepi-storage"}
+ 
+ 
+ class Refused(Exception):
+-    pass
++    """A request the helper turns down; the message is shown to the user as is."""
+ 
+ 
+ def out(obj):
++    """Write one JSON answer on stdout; the web page reads exactly one line per call."""
+     json.dump(obj, sys.stdout, ensure_ascii=False)
+     sys.stdout.write("\n")
+ 
+ 
+ def need_root():
++    """Refuse unless running as root (Cockpit's administrative access is on)."""
+     if os.geteuid() != 0:
+         raise Refused("this needs administrative access: turn it on at the top of Cockpit")
+ 
+ 
+ def not_root():
++    """Refuse when running as root, so music files are always owned by the logged-in user."""
+     if os.geteuid() == 0:
+         raise Refused("music is managed with your own account, not as root")
+ 
+ 
+ def read_conf(path):
++    """Read KEY=value lines from a shell-style config file into a dict (quotes stripped, missing file = {})."""
+     vals = {}
+     try:
+         with open(path, encoding="utf-8") as f:
+@@ -110,6 +122,7 @@ def read_conf(path):
+ 
+ 
+ def library():
++    """The music library folder from funeos.conf (FUNEOS_LIBRARY), resolved, absolute."""
+     lib = read_conf(CONF).get("FUNEOS_LIBRARY") or DEFAULT_LIBRARY
+     if not os.path.isabs(lib):
+         raise Refused("FUNEOS_LIBRARY in %s must be an absolute path" % CONF)
+@@ -167,6 +180,7 @@ def resolve(rel, must_exist=True):
+ 
+ 
+ def kind(name, is_dir):
++    """Classify a library entry for the file browser: folder, audio, image or other."""
+     if is_dir:
+         return "folder"
+     ext = os.path.splitext(name)[1].lower()
+@@ -178,6 +192,7 @@ def kind(name, is_dir):
+ 
+ 
+ def cmd_music_list(rel):
++    """music-list REL: the folder's entries (name, kind, size, track count, cover) for the file browser."""
+     not_root()
+     path = resolve(rel)
+     if not os.path.isdir(path):
+@@ -212,6 +227,7 @@ def cmd_music_list(rel):
+ 
+ 
+ def find_cover(folder, names=None):
++    """Best cover image file in FOLDER (cover > folder > front > ...), or None; links and huge files are skipped."""
+     if names is None:
+         names = os.listdir(folder)
+     best = None
+@@ -231,6 +247,7 @@ def find_cover(folder, names=None):
+ 
+ 
+ def cmd_music_cover(rel):
++    """music-cover REL: the path of the album folder's cover image, for the web page to show."""
+     not_root()
+     path = resolve(rel)
+     p = find_cover(path) if os.path.isdir(path) else None
+@@ -238,6 +255,7 @@ def cmd_music_cover(rel):
+ 
+ 
+ def cmd_music_mkdir(rel, name):
++    """music-mkdir REL NAME: make a new folder inside the library (group-writable, setgid)."""
+     not_root()
+     library_ready()
+     parent = resolve(rel)
+@@ -248,6 +266,7 @@ def cmd_music_mkdir(rel, name):
+ 
+ 
+ def cmd_music_rename(rel, newname):
++    """music-rename REL NEWNAME: rename a file or folder in place; never overwrites."""
+     not_root()
+     library_ready()
+     if rel.strip("/") in ("", "."):
+@@ -261,6 +280,7 @@ def cmd_music_rename(rel, newname):
+ 
+ 
+ def cmd_music_delete(rel):
++    """music-delete REL: delete a file, or a folder with everything in it."""
+     not_root()
+     library_ready()
+     if rel.strip("/") in ("", "."):
+@@ -313,6 +333,7 @@ def cmd_music_chmod(rel, name):
+ 
+ 
+ def cmd_music_usage():
++    """music-usage: disk space and a count of audio files (stops counting after 4 seconds on huge libraries)."""
+     lib = library()
+     du = shutil.disk_usage(lib)
+     files = size = 0
+@@ -336,10 +357,12 @@ def cmd_music_usage():
+ 
+ 
+ def systemctl(*args):
++    """Run systemctl with ARGS and return the CompletedProcess (output captured, never raises)."""
+     return subprocess.run(["systemctl", *args], capture_output=True, text=True)
+ 
+ 
+ def cmd_status():
++    """status: player service state, editable settings, sound cards, version, DAC, jobs and setup state."""
+     conf = read_conf(CONF)
+     show = systemctl("show", "funeos.service", "--property=ActiveState,SubState,ActiveEnterTimestamp,NRestarts")
+     svc = dict(l.split("=", 1) for l in show.stdout.splitlines() if "=" in l)
+@@ -376,6 +399,7 @@ def cmd_status():
+ 
+ 
+ def first_line(path):
++    """Contents of a small text file (sysfs/procfs value), stripped; '' if it can't be read."""
+     try:
+         with open(path, encoding="utf-8", errors="replace") as f:
+             return f.read().strip("\0\n ")
+@@ -384,6 +408,7 @@ def first_line(path):
+ 
+ 
+ def cmd_sys_info():
++    """sys-info: model, OS, kernel, uptime, load, temperature, memory, disk and addresses for the overview page."""
+     os_release = read_conf("/etc/os-release")
+     mem = {}
+     for line in first_line("/proc/meminfo").splitlines():
+@@ -420,6 +445,7 @@ def cmd_sys_info():
+ 
+ 
+ def cmd_player_restart():
++    """player-restart: restart funeos.service (root)."""
+     need_root()
+     r = systemctl("restart", "funeos.service")
+     if r.returncode:
+@@ -428,6 +454,7 @@ def cmd_player_restart():
+ 
+ 
+ def cmd_config_set(pairs):
++    """config-set KEY=VALUE...: change whitelisted funeos.conf settings, then restart the player (root)."""
+     need_root()
+     changes = {}
+     for p in pairs:
+@@ -447,6 +474,7 @@ APT_ENV = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LC_ALL="C.UTF-8")
+ 
+ 
+ def cmd_os_check():
++    """os-check: refresh apt and list the packages a full upgrade would change, marking security updates (root)."""
+     need_root()
+     upd = subprocess.run(["apt-get", "-q", "update"], capture_output=True, text=True, env=APT_ENV)
+     sim = subprocess.run(["apt-get", "-s", "-q", "full-upgrade"], capture_output=True, text=True, env=APT_ENV)
+@@ -476,6 +504,7 @@ def start_job(unit, argv):
+ 
+ 
+ def cmd_os_upgrade():
++    """os-upgrade: run apt full-upgrade as a background job, keeping existing config files (root)."""
+     need_root()
+     start_job("funepi-os-upgrade", ["/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-y", "-q",
+                                     "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+@@ -483,6 +512,7 @@ def cmd_os_upgrade():
+ 
+ 
+ def cmd_job_status(unit):
++    """job-status UNIT: state and result of one of the FunePI background jobs, for the page to poll."""
+     if unit not in UNITS:
+         raise Refused("unknown job")
+     show = systemctl("show", unit + ".service", "--property=ActiveState,Result,ExecMainStatus")
+@@ -491,6 +521,7 @@ def cmd_job_status(unit):
+ 
+ 
+ def sha256_of(path):
++    """SHA-256 of a file, read in 1 MiB chunks."""
+     h = hashlib.sha256()
+     with open(path, "rb") as f:
+         for chunk in iter(lambda: f.read(1 << 20), b""):
+@@ -499,6 +530,7 @@ def sha256_of(path):
+ 
+ 
+ def prepare_uploads():
++    """Make sure the uploads folder exists (root and the funeos group may write packages there)."""
+     os.makedirs(UPLOADS, mode=0o770, exist_ok=True)
+ 
+ 
+@@ -529,6 +561,7 @@ def cmd_funeos_fetch():
+ 
+ 
+ def check_package(path):
++    """Refuse a package tarball unless every entry is a plain file or folder under funeos-rpi/ and the key files are there."""
+     names = []
+     total = 0
+     with tarfile.open(path, "r:gz") as tf:
+@@ -548,6 +581,7 @@ def check_package(path):
+ 
+ 
+ def cmd_funeos_update(path, expected):
++    """funeos-update FILE SHA256: verify an uploaded package, unpack it to root-only staging and run its installer as a job (root)."""
+     need_root()
+     if not re.fullmatch(r"[0-9a-fA-F]{64}", expected or ""):
+         raise Refused("paste the 64-character SHA-256 checksum from the .sha256 file")
+@@ -607,6 +641,7 @@ def cmd_funeos_update(path, expected):
+ 
+ 
+ def cmd_share_password(user):
++    """share-password USER: set the Samba (music share) password of a funeos-group account, read twice from stdin (root)."""
+     need_root()
+     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user or "") or user in ("root", "funeos"):
+         raise Refused("not a valid account for the share")
+@@ -678,6 +713,7 @@ def root_disk():
+ 
+ 
+ def list_drives():
++    """Partitions and disks with a filesystem, except the system disk, with what the music-drive setup needs to know."""
+     r = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,PKNAME,TYPE,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINTS,MODEL,TRAN,RM,HOTPLUG"],
+                        capture_output=True, text=True)
+     data = json.loads(r.stdout or '{"blockdevices": []}')
+@@ -686,6 +722,7 @@ def list_drives():
+     drives = []
+ 
+     def walk(devs, model="", tran=""):
++        """Recurse through lsblk's tree, carrying the disk's model and bus down to its partitions."""
+         for d in devs:
+             m = d.get("model") or model
+             t = d.get("tran") or tran
+@@ -706,6 +743,7 @@ def list_drives():
+ 
+ 
+ def cmd_drives():
++    """drives: candidate music drives, where the library is now, and the SD card's free space."""
+     lib = library()
+     du = shutil.disk_usage(lib)
+     out({"drives": list_drives(), "library": lib, "on_drive": bool(library_mount_source()),
+@@ -713,6 +751,7 @@ def cmd_drives():
+ 
+ 
+ def cmd_set_dac(dac):
++    """set-dac boss|katana|none: rewrite funeOS's block in config.txt for the DAC overlay (backup kept; restart needed)."""
+     need_root()
+     if dac not in DAC_OVERLAYS:
+         raise Refused("pick boss, katana or none")
+@@ -748,6 +787,7 @@ def cmd_set_dac(dac):
+ 
+ 
+ def set_install_conf(key, value):
++    """Record one install choice in install.conf, which the self-update reuses when it reinstalls."""
+     vals = read_conf(INSTALL_CONF)
+     vals[key] = value
+     os.makedirs(os.path.dirname(INSTALL_CONF), exist_ok=True)
+@@ -794,6 +834,7 @@ def cmd_storage_use(target, copy):
+ 
+ 
+ def run_log(argv, check=True):
++    """Run a command for a background job, echoing it to the job log; raise Refused on failure when CHECK."""
+     print("$ " + " ".join(argv), flush=True)
+     r = subprocess.run(argv)
+     if check and r.returncode:
+@@ -802,6 +843,7 @@ def run_log(argv, check=True):
+ 
+ 
+ def fstab_without_block():
++    """/etc/fstab lines without FunePI's music-drive block."""
+     with open("/etc/fstab", encoding="utf-8") as f:
+         lines = f.read().splitlines()
+     kept, skip = [], False
+@@ -816,6 +858,7 @@ def fstab_without_block():
+ 
+ 
+ def write_fstab(lines):
++    """Write /etc/fstab atomically (backup in /etc/fstab.funepi-bak) and reload systemd's mount units."""
+     shutil.copy2("/etc/fstab", "/etc/fstab.funepi-bak")
+     with open("/etc/fstab.funepi-new", "w", encoding="utf-8") as f:
+         f.write("\n".join(lines) + "\n")
+@@ -893,6 +936,7 @@ VIDEO_MODE = re.compile(r"(\d{3,4})x(\d{3,4})@(\d{2,3})")
+ 
+ 
+ def cmdline_path():
++    """The kernel command line file in use (/boot/firmware/cmdline.txt on current Pi OS), or None."""
+     return next((c for c in CMDLINES if os.path.exists(c)), None)
+ 
+ 
+@@ -921,6 +965,7 @@ def cmd_display_modes():
+ 
+ 
+ def cmd_set_display_mode(output, mode):
++    """set-display-mode OUTPUT auto|WxH@HZ: set the kernel video= mode in cmdline.txt and the player's FUNEOS_MODE (root; restart needed)."""
+     need_root()
+     if not re.fullmatch(r"[A-Za-z0-9-]{1,32}", output):
+         raise Refused("not a display output name")
+@@ -960,6 +1005,7 @@ def cmd_set_display_mode(output, mode):
+ 
+ 
+ def cmd_setup_done():
++    """setup-done: mark the first-time setup as finished, so the page stops showing it (root)."""
+     need_root()
+     os.makedirs(os.path.dirname(SETUP_DONE), exist_ok=True)
+     with open(SETUP_DONE, "w") as f:
+@@ -968,6 +1014,7 @@ def cmd_setup_done():
+ 
+ 
+ def cmd_power(action):
++    """power reboot|poweroff: ask systemd to restart or shut down, without waiting (root)."""
+     need_root()
+     if action not in ("reboot", "poweroff"):
+         raise Refused("unknown power action")
+@@ -989,6 +1036,7 @@ COMMANDS = {
+ 
+ 
+ def main(argv):
++    """Dispatch one command from the command line; every error becomes {"error": ...} for the web page."""
+     os.umask(0o002)
+     if len(argv) < 2:
+         print(__doc__, file=sys.stderr)
+diff --git a/build/rpi/files/bt/funeos-btctl b/build/rpi/files/bt/funeos-btctl
+index 73e12dd9..65c11077 100755
+--- a/build/rpi/files/bt/funeos-btctl
++++ b/build/rpi/files/bt/funeos-btctl
+@@ -14,6 +14,7 @@ SOCK = "/run/funeos-bt/ctl"
+ 
+ 
+ def main():
++    """Send the command line to the root server as one JSON line; print its output and return its exit code."""
+     args = sys.argv[1:]
+     if not args:
+         print("usage: funeos-btctl init|stop|role ROLE [ARGS]|role --query", file=sys.stderr)
+diff --git a/build/rpi/files/bt/funeos-btctl-server b/build/rpi/files/bt/funeos-btctl-server
+index 6bc73e65..46274dbe 100755
+--- a/build/rpi/files/bt/funeos-btctl-server
++++ b/build/rpi/files/bt/funeos-btctl-server
+@@ -20,6 +20,10 @@ import subprocess
+ import sys
+ import time
+ 
++# Runtime state (tmpfiles creates /run/funeos-bt, root:funeos 0750):
++#   ok        bluetoothd is on the private bus (written by funeos-bt.service)
++#   role      the role and options bluealsad was last started with (for "role --query")
++#   alsa.env  FUNEOS_BT_ROLE/FUNEOS_BT_ARGS, read by funeos-bt-alsa.service
+ RUN = "/run/funeos-bt"
+ ROLE = RUN + "/role"
+ ENV = RUN + "/alsa.env"
+@@ -28,16 +32,19 @@ ALSA = "funeos-bt-alsa.service"
+ BUS = "funeos-bt-bus.service"
+ PLAYER = "funeos"
+ 
++# The only bluealsad options accepted (see valid_options): codecs, two flags and two numbers.
+ CODECS = {"aac", "aptx", "aptx-hd", "ldac"}
+ FLAGS = {"--a2dp-force-audio-cd", "--ldac-abr"}
+ NUMBERED = {"--io-rt-priority": (1, 99), "--initial-volume": (0, 100)}
+ 
+ 
+ def log(msg):
++    """Write a line to stderr, which systemd puts in the journal of this request's funeos-btctl@ unit."""
+     print("funeos-btctl: " + msg, file=sys.stderr, flush=True)
+ 
+ 
+ def systemctl(*args, timeout=45):
++    """Run systemctl with ARGS; return its exit code (124 if it took longer than TIMEOUT seconds)."""
+     try:
+         return subprocess.run(["systemctl", *args], capture_output=True, text=True, timeout=timeout).returncode
+     except subprocess.TimeoutExpired:
+@@ -45,10 +52,12 @@ def systemctl(*args, timeout=45):
+ 
+ 
+ def active(unit):
++    """True when the systemd unit is active."""
+     return systemctl("is-active", "--quiet", unit, timeout=10) == 0
+ 
+ 
+ def write_atomic(path, text):
++    """Write TEXT to PATH via a temporary file and rename, never following a link at PATH."""
+     tmp = path + ".new"
+     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o640)
+     with os.fdopen(fd, "w") as f:
+@@ -57,6 +66,7 @@ def write_atomic(path, text):
+ 
+ 
+ def remove(*paths):
++    """Delete each path that exists; missing ones are fine."""
+     for p in paths:
+         try:
+             os.unlink(p)
+@@ -95,6 +105,7 @@ def valid_options(opts):
+ 
+ 
+ def cmd_init():
++    """init: start funeOS's Bluetooth stack (private D-Bus + bluetoothd) unless it is already up."""
+     if os.path.exists(RUN + "/ok") and active(STACK):
+         return 0, ""
+     rc = systemctl("start", STACK)
+@@ -105,12 +116,14 @@ def cmd_init():
+ 
+ 
+ def cmd_stop():
++    """stop: stop the audio service, bluetoothd and the private bus, and forget the role."""
+     remove(ROLE, ENV)
+     systemctl("stop", ALSA, STACK, BUS)
+     return 0, ""
+ 
+ 
+ def cmd_role(args):
++    """role sink|source|none [OPTS] or role --query: restart bluealsad in a role with checked options, or report the current one."""
+     if not args:
+         return 2, ""
+     role, opts = args[0], args[1:]
+@@ -148,6 +161,7 @@ def cmd_role(args):
+ 
+ 
+ def main():
++    """Serve one request on the accepted socket (fd 0): check the caller's uid, parse one JSON line, run it, answer one JSON line."""
+     conn = socket.socket(fileno=0)
+     try:
+         cred = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+diff --git a/build/rpi/files/bt/main.conf b/build/rpi/files/bt/main.conf
+index 835a092e..91d6fe8b 100644
+--- a/build/rpi/files/bt/main.conf
++++ b/build/rpi/files/bt/main.conf
+@@ -1,3 +1,10 @@
++# FunePI: settings for funeOS's own bluetoothd (/usr/libexec/funeos-bt/bluetoothd -f this file).
++#   Name/Class   what phones see when pairing to the Pi (receiver mode): an audio device
++#   ControllerMode = bredr   classic Bluetooth only (A2DP audio); no Bluetooth LE
++#   Discoverable/PairableTimeout  the pairing window closes by itself after 2 minutes
++#   JustWorksRepairing = confirm  a device that re-pairs must be confirmed, not silently trusted
++#   AutoEnable = false    the player powers the adapter on when it wants it
++#   ReconnectAttempts = 0 the player decides when to reconnect, not bluetoothd
+ [General]
+ Name = FunePI
+ Class = 0x00043C
+diff --git a/build/rpi/files/bt/system.d/org.bluealsa.conf b/build/rpi/files/bt/system.d/org.bluealsa.conf
+index e666cb54..847f38d5 100644
+--- a/build/rpi/files/bt/system.d/org.bluealsa.conf
++++ b/build/rpi/files/bt/system.d/org.bluealsa.conf
+@@ -1,5 +1,8 @@
+ <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
++<!-- FunePI: who may use bluez-alsa (org.bluealsa) on the private Bluetooth bus.
++     Only root may own the name (bluealsad runs as root); only root and the funeos
++     player account may call it; everyone else is denied. -->
+ <busconfig>
+   <policy user="root">
+     <allow own="org.bluealsa"/>
+diff --git a/build/rpi/files/bt/units/funeos-bt-bus.service b/build/rpi/files/bt/units/funeos-bt-bus.service
+index 479702fd..dd3ed5e6 100644
+--- a/build/rpi/files/bt/units/funeos-bt-bus.service
++++ b/build/rpi/files/bt/units/funeos-bt-bus.service
+@@ -1,3 +1,8 @@
++# FunePI: the private D-Bus that funeOS's own Bluetooth stack talks on (/run/funeos-bt/bus).
++# funeOS ships BlueZ 5.87 with security fixes and bluez-alsa; they run on this bus instead of the
++# system bus, so Pi OS's bluetooth.service (masked by install-bt.sh) and other programs never see
++# them. Policy: /etc/funeos-bt/bus.conf (root and the funeos account only). Started with
++# funeos-bt.service, which needs it, and stopped with it (PartOf).
+ [Unit]
+ Description=funeOS Bluetooth: private D-Bus for the Bluetooth stack
+ Documentation=file:///opt/funeos/README.md
+diff --git a/build/rpi/files/bt/units/funeos-btctl.socket b/build/rpi/files/bt/units/funeos-btctl.socket
+index d57da9b6..a6ee8621 100644
+--- a/build/rpi/files/bt/units/funeos-btctl.socket
++++ b/build/rpi/files/bt/units/funeos-btctl.socket
+@@ -1,3 +1,7 @@
++# FunePI: the socket the player uses to ask root for Bluetooth changes (start/stop the stack,
++# switch bluealsad between receiver "sink" and transmitter "source"). Only root and the funeos
++# group can connect (0660). Each connection starts one funeos-btctl@.service instance
++# (Accept=yes) running funeos-btctl-server, which checks the caller and the request.
+ [Unit]
+ Description=funeOS Bluetooth requests from the player
+ 
+diff --git a/build/rpi/files/bt/units/funeos-btctl@.service b/build/rpi/files/bt/units/funeos-btctl@.service
+index 44b142d9..b5686a79 100644
+--- a/build/rpi/files/bt/units/funeos-btctl@.service
++++ b/build/rpi/files/bt/units/funeos-btctl@.service
+@@ -1,3 +1,8 @@
++# FunePI: one Bluetooth request from the player (see funeos-btctl.socket). Runs
++# funeos-btctl-server as root with the connection on stdin/stdout; it only accepts the
++# funeos account, only the verbs init/stop/role and only known bluealsad options, and it can
++# do no more than start and stop the funeos-bt* units. Its log lines are in the journal
++# under this unit's name. Sandboxed: no network, no devices, writes only /run/funeos-bt.
+ [Unit]
+ Description=funeOS Bluetooth request
+ Documentation=file:///opt/funeos/README.md
+diff --git a/build/rpi/files/funeos.service b/build/rpi/files/funeos.service
+index 3cca0ec3..62357d9b 100644
+--- a/build/rpi/files/funeos.service
++++ b/build/rpi/files/funeos.service
+@@ -1,3 +1,8 @@
++# FunePI: the funeOS player. Runs as the unprivileged funeos account inside cage (a kiosk
++# Wayland compositor) on tty7, so the panel shows only the player. funeos-session (started by
++# cage) sets the screen mode and rotation, picks the sound card and execs the player.
++# Settings come from /etc/funeos/funeos.conf. The sandbox below keeps it to its own files
++# (/var/lib/funeos) and the devices it needs (DRM, input, sound).
+ [Unit]
+ Description=funeOS music player (cage kiosk on tty7)
+ Documentation=file:///opt/funeos/README.md
+diff --git a/player/audio/build.sh b/player/audio/build.sh
+index 9e8cef3d..6c7f105f 100755
+--- a/player/audio/build.sh
++++ b/player/audio/build.sh
+@@ -37,6 +37,7 @@ fa_srcs=(eq eqfit source chunks decoder dec_dr dec_mp3 dec_mp4 dec_adts aac_fdk
+ 
+ headers=(
+     "dr_flac.h 111144e778f55738db6851cb226015c419e00d04b916a09506d4856d9cff945c"
++    # FunePI: dr_wav v0.14.7 (upstream dr_libs), newer than funeOS's pinned copy for its stricter file parsing
+     "dr_wav.h b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969"
+ )
+ demac_rev=a6b7321d9f8b2ec4d4b810391d5eb377b25d850d
+diff --git a/player/board/board.h b/player/board/board.h
+index c4cb244c..993d2640 100644
+--- a/player/board/board.h
++++ b/player/board/board.h
+@@ -1,5 +1,8 @@
+ #pragma once
+ 
++// FunePI (Raspberry Pi): built as a member of the hosted "pb" family (Wayland, no device
++// drivers of its own), so every FD_BOARD_PB path applies, with rpi.h for the Pi's own
++// screen, memory and sound facts and tokens-rpi.h for its layout sizes.
+ #if defined(FD_BOARD_RPI) && !defined(FD_BOARD_PB)
+ #define FD_BOARD_PB
+ #endif
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index dc2e253d..9de9347a 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -12370,6 +12370,8 @@ int64_t App::code_end(int64_t now) const
+     return end;
+ }
+ 
++// FunePI screen timeout: remember when music last played, so the black-screen timer counts from
++// when the music stopped (screen_off_from), not from the last touch.
+ void App::host_busy_note(int64_t now)
+ {
+     bool busy = host_busy();
+diff --git a/player/ui/btpage.cpp b/player/ui/btpage.cpp
+index 942dbb87..e510eb76 100644
+--- a/player/ui/btpage.cpp
++++ b/player/ui/btpage.cpp
+@@ -17,6 +17,7 @@ constexpr int ms_of(fx t) { return t >> kFxBits; }
+ 
+ constexpr fx kNameBase = tok::page_contentTop + tok::btNameDrop;
+ fx state_base() { return tok::page_contentTop + sz().btStateDrop; }
++// Receiver pivot rows: the pair row (FunePI) first, then the connected phone's row below it.
+ fx pair_top() { return tok::page_contentTop + sz().btRowDrop; }
+ fx row_top() { return pair_top() + (BtPage::pair_merged() ? sz().rowHeight : 0); }
+ 
+@@ -748,6 +749,8 @@ void BtPage::draw_phone(Canvas& c, int64_t now, bool hide_focus)
+         ok = text(c, sz().listCount.style(), state_, to64(tok::hubEdge), px(state_base()),
+                   alpha256(sz().listCount.alpha), Rect{0, px(tok::page_contentTop), kPortraitW, px(content_bottom())}) &&
+              ok;
++    // FunePI: the pair row at the top of the receiver pivot (the pairing pivot is merged in).
++    // Its second line counts down while the pairing window is open.
+     if (pair_merged()) {
+         Row pr;
+         pr.primary = "pair";
+@@ -1252,7 +1255,7 @@ Rect BtPage::seconds_rect() const
+         return state.unite(pairing_.ring_rect());
+     }
+     Rect r;
+-    if (pivot_ == Phone && pair_merged())
++    if (pivot_ == Phone && pair_merged()) // the pair row's countdown is repainted each second
+         r = Rect{0, px(pair_top()), kPortraitW, px(pair_top() + sz().rowHeight)};
+     for (int i = list_.first_visible(); pivot_ == Headphones && i <= list_.last_visible() && i < rows_.count(); i++)
+         if (rows_.v[(size_t)i].search)
+@@ -1436,6 +1439,7 @@ BtPage::Act BtPage::event(const Event& e, int64_t now)
+             return Act::None;
+         }
+         if (pivot_ == Phone) {
++            // Tapping the pair row opens the pairing window, as the pairing pivot's ring did.
+             if (pair_merged() && y >= pair_top() && y < pair_top() + sz().rowHeight) {
+                 ring_action();
+                 dirty_ = true;
+diff --git a/player/ui/mvmanuscript.cpp b/player/ui/mvmanuscript.cpp
+index e52d0ae7..5f03d0ad 100644
+--- a/player/ui/mvmanuscript.cpp
++++ b/player/ui/mvmanuscript.cpp
+@@ -133,6 +133,7 @@ constexpr std::array<MvLayout, 19> manu_layouts()
+     pair.part[0].ay = mv_fr(0.45);
+     pair.step_y = mv_fr(2.12);
+     pair.lines = 2;
++    // MvLayout{} spelled out: GCC 14 rejects the bare {} here as ambiguous in a constant expression.
+     MvLayout& col = a[kManuCol] = manu_glow(MvLayout{}, mv_fr(0.12), 110);
+     col.form = MvForm::Column;
+     col.part[0] = {MvPlace::Home, mv_fr(0.85), mv_fr(0.21), mv_anchor(kMvMid, kMvTop)};
+diff --git a/player/ui/tokens.h b/player/ui/tokens.h
+index 8ccbb985..864fe5f9 100644
+--- a/player/ui/tokens.h
++++ b/player/ui/tokens.h
+@@ -7,7 +7,7 @@
+ #include "tokens-v1.h"
+ #elif defined(FD_BOARD_A105) || defined(FD_BOARD_M500)
+ #include "tokens-a105.h"
+-#elif defined(FD_BOARD_RPI)
++#elif defined(FD_BOARD_RPI) // FunePI: before PB, which rpi also defines (see board.h)
+ #include "tokens-rpi.h"
+ #elif defined(FD_BOARD_PB)
+ #include "tokens-pb.h"
+-- 
+2.43.0
+

@@ -1,7 +1,7 @@
 From 9d277a8082f5e6c2fd98eb204f0a06890a8efd43 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 21 Dec 2026 11:26:54 -0600
-Subject: [PATCH 17/33] rpi: Bluetooth UI follows the full stack: output to
+Subject: [PATCH 17/35] rpi: Bluetooth UI follows the full stack: output to
  headsets, radio switch, priority
 
 The hosted (desktop) build compiles out the Bluetooth parts of the UI that a read-only

@@ -1,7 +1,7 @@
 From 218057635bcb8cedfd1e201bdc3917f59ef81e6f Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@localhost>
 Date: Wed, 23 Dec 2026 14:43:42 -0600
-Subject: [PATCH 32/33] rpi: shorter pair hint so it fits the portrait screen
+Subject: [PATCH 32/35] rpi: shorter pair hint so it fits the portrait screen
 
 ---
  player/ui/btpage.cpp | 2 +-

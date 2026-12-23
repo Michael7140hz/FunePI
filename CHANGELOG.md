@@ -2,6 +2,17 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## 0.7.3 (2026-12-23)
+
+### Added
+- **Maintainer guide** (`docs/MAINTAINERS.md`, also `build/rpi/MAINTAINERS.md` in the source): how the Pi build runs, where every file is installed, what FunePI changes in funeOS, how to build, lint and release, the UI rules the code relies on, the security model and a troubleshooting table.
+- **Software bill of materials** (`docs/SBOM.md` and `docs/sbom.spdx.json`, SPDX 2.3): every bundled and installed component with version, licence, source SHA-256 and a CVE review, generated from one table (`build/rpi/tools/sbom.py`).
+- **Code comments**: every function in the web panel helper and page, the Bluetooth request helper and the systemd units now says what it does and why, as do FunePI's changes in the player.
+
+### Security
+- CVE review (December 2026). The shipped build has no known exploitable open CVE. Install OS updates (web panel > updates, or `sudo apt full-upgrade`) to get Samba's December 2026 fixes (trixie 2:4.22.11+dfsg-0+deb13u3), including CVE-2026-120972 and CVE-2026-125632. Watch list: Mbed TLS 3.6.8 (only signature checking is built in), the static glibc inside the Bluetooth binaries, and Cockpit CVE-2026-155065 (no fix yet; needs a hostile host under the same domain). Details in `docs/SBOM.md`.
+- No code behaviour changed; the package no longer carries a stray compiled-Python cache file.
+
 ## 0.7.2 (2026-12-23)
 
 ### Fixed
