@@ -32,12 +32,14 @@ Stage 2 of the landscape work:
   disconnect action, or the DAC when nothing is connected); search and the devices on the right.
 - **Bluetooth receiver**: pairing is a "pair" row at the top of the receiver tab (the separate
   pairing tab is gone). A phone streaming to the Pi plays through the DAC.
+- **Hold menus** (album, artist, song, playlist): the actions in two columns, so they all fit
+  without scrolling. Short menus and value pickers keep one column.
 - Wider album grid (8 across). The other music lists, menus and the screensaver
   are funeOS's own landscape layout, sized for the panel.
 - Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
   media keys, web panel, music share).
 
-Still to come: the remaining pages (lyrics, the album menu sheet).
+All screens in the landscape mockups are now done; further changes come from testing.
 
 ## Install
 

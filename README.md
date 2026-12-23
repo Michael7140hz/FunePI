@@ -12,7 +12,7 @@ This project is not made or supported by the funeOS developer. It is a set of pa
 
 ![funeOS rendered at 1024×600 in landscape](docs/screens.png)
 
-*Screens rendered from the landscape build at 1024×600: home, albums, artist, album, now playing, queue. Stage 2: now playing, the controls overlay, queue, artist and album pages are reworked for the wide screen; home and the music lists come next. Album art is test fixtures.*
+*Screens rendered from the landscape build (landscape-14) at 1024×600: home, albums, artist, album, now playing, queue (two columns, paged), settings (list on the left, choices on the right) and Bluetooth (playing here on the left, devices on the right). Album art and device names are test fixtures.*
 
 ## Web panel
 
@@ -58,7 +58,7 @@ The web panel is [Cockpit](https://cockpit-project.org/), Debian's admin console
 | `CHANGELOG.md` | What changed in each release |
 | `docs/setup-guide.md` | Step-by-step SD card setup |
 | `release/` | `funeos-rpi-prebuilt.tar.gz`, the ready-built package for the Pi (arm64), and its SHA-256 checksum |
-| `patches/` | 46 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
+| `patches/` | 47 patches against funeOS `229b8817` (2026-12-17): the `rpi` board, a GCC 14 fix, the volume-control patch, a dr_wav hardening bump, `build/rpi/` (build, install and uninstall scripts), the touch-only cursor fix, the web panel with its setup, Music share and firewall, the display-mode and touch settings, BlueZ security fixes, and Bluetooth |
 | `tools/get-funeos-deps.ps1` | Downloads and hash-checks the third-party sources the build needs, for building where those sites are blocked |
 
 ## Build from source

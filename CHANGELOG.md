@@ -2,6 +2,14 @@
 
 All notable changes to FunePI. FunePI is still under development, so your mileage may vary.
 
+## landscape-14 (2026-12-23, `landscape` branch only)
+
+### Changed
+- Hold menus (album, artist, song, playlist) lay their actions out in two columns, read down the left column then the right, so every action fits without scrolling. Menus with fewer than four actions, value pickers and dialogs keep one column.
+
+### Security
+- No new packages and no new inputs or network paths.
+
 ## landscape-13 (2026-12-23, `landscape` branch only)
 
 ### Fixed

@@ -1,7 +1,7 @@
 From 2b88f97a77a67453df45aeb2afb9feb373d84ed5 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 21:04:11 -0600
-Subject: [PATCH 32/46] rpi landscape fork: LANDSCAPE.md, what the test build
+Subject: [PATCH 32/47] rpi landscape fork: LANDSCAPE.md, what the test build
  is and how to go back
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

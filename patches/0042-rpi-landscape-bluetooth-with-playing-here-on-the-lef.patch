@@ -1,7 +1,7 @@
 From 20e378b9da5f2f9f734b654e7ddc7d79b9df3c95 Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@localhost>
 Date: Wed, 23 Dec 2026 14:13:48 -0600
-Subject: [PATCH 42/46] rpi landscape: bluetooth with playing-here on the left
+Subject: [PATCH 42/47] rpi landscape: bluetooth with playing-here on the left
  half and the devices on the right
 
 ---

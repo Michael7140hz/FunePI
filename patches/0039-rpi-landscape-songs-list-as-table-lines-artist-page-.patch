@@ -1,7 +1,7 @@
 From eee7269528f79a0ce64ed05b77e3e04bd69aac2a Mon Sep 17 00:00:00 2001
 From: FunePI <funepi@localhost>
 Date: Wed, 23 Dec 2026 10:45:34 -0600
-Subject: [PATCH 39/46] rpi landscape: songs list as table lines; artist page
+Subject: [PATCH 39/47] rpi landscape: songs list as table lines; artist page
  songs tab drawn in its column
 
 ---

@@ -1,0 +1,225 @@
+From 05443c38a393642e8290c53b65398e5b608a1292 Mon Sep 17 00:00:00 2001
+From: FunePI <funepi@localhost>
+Date: Wed, 23 Dec 2026 15:28:51 -0600
+Subject: [PATCH 47/47] rpi landscape: hold menus lay their actions out in two
+ columns
+
+---
+ build/rpi/LANDSCAPE.md    |  4 +-
+ player/tools/palcheck.txt |  5 ++-
+ player/ui/app.cpp         | 10 ++---
+ player/ui/overlay.cpp     | 80 +++++++++++++++++++++++++++++++++++++++
+ player/ui/overlay.h       |  3 ++
+ 5 files changed, 94 insertions(+), 8 deletions(-)
+
+diff --git a/build/rpi/LANDSCAPE.md b/build/rpi/LANDSCAPE.md
+index b1c9c2eb..aa1b392c 100644
+--- a/build/rpi/LANDSCAPE.md
++++ b/build/rpi/LANDSCAPE.md
+@@ -32,12 +32,14 @@ Stage 2 of the landscape work:
+   disconnect action, or the DAC when nothing is connected); search and the devices on the right.
+ - **Bluetooth receiver**: pairing is a "pair" row at the top of the receiver tab (the separate
+   pairing tab is gone). A phone streaming to the Pi plays through the DAC.
++- **Hold menus** (album, artist, song, playlist): the actions in two columns, so they all fit
++  without scrolling. Short menus and value pickers keep one column.
+ - Wider album grid (8 across). The other music lists, menus and the screensaver
+   are funeOS's own landscape layout, sized for the panel.
+ - Everything else is the same as the main build (Bluetooth, DAC, screen timeout,
+   media keys, web panel, music share).
+ 
+-Still to come: the remaining pages (lyrics, the album menu sheet).
++All screens in the landscape mockups are now done; further changes come from testing.
+ 
+ ## Install
+ 
+diff --git a/player/tools/palcheck.txt b/player/tools/palcheck.txt
+index 7c92a0ad..b156c072 100644
+--- a/player/tools/palcheck.txt
++++ b/player/tools/palcheck.txt
+@@ -147,11 +147,11 @@ ui/nowplaying.cpp|if (!fonts_.draw(c, st, text, cx * 64 - (l + r) / 2, cy - (top
+ ui/nowplaying.cpp|draw_centered(c, glyphs_.glyph("bluetooth", px(tok::npBtGlyph)), ax + side / 2, ay + side / 2, kWhite, aa);|1
+ ui/nowplaying.cpp|kWhite, parts_.content);|1
+ ui/nowplaying.cpp|c.blend({ax, ay, ax + side, ay + side}, tok::color_tile, aa);|2
+-ui/overlay.cpp|c.fill({0, y0, kPortraitW, bottom_px_}, tok::color_bgElevated);|1
++ui/overlay.cpp|c.fill({0, y0, kPortraitW, bottom_px_}, tok::color_bgElevated);|2
+ ui/overlay.cpp|c.ground(kScreen, tok::color_black);|1
+ ui/overlay.cpp|f.draw(c, ts, title_.c_str(), to64(tok::edge), title_base, kWhite, alpha256(role::dialogTitle.alpha));|1
+ ui/overlay.cpp|i == edit_ ? accent(ui_scheme()) : kWhite, alpha256(va));|1
+-ui/overlay.cpp|uint32_t ink = i == mark_ ? accent(ui_scheme()) : kWhite;|1
++ui/overlay.cpp|uint32_t ink = i == mark_ ? accent(ui_scheme()) : kWhite;|2
+ ui/overlay.cpp|uint32_t nink = kWhite;|1
+ ui/overlay.cpp|border(c, sq.grow(2 * b), b, kWhite, alpha256(tok::alpha_full));|1
+ ui/overlay.cpp|kWhite, alpha256(sz().listCount.alpha));|1
+@@ -281,3 +281,4 @@ ui/btpage.cpp|ok = fonts_.draw(c, ns, h ? h->name.c_str() : "dac", x0 * 64, y, k
+ ui/btpage.cpp|ok = fonts_.draw(c, ss, state.c_str(), x0 * 64, y, kWhite, alpha256(tok::alpha_mid)) && ok;|1
+ ui/btpage.cpp|ok = fonts_.draw(c, as, "disconnect", x0 * 64, base, kWhite, 256) && ok;|1
+ ui/btpage.cpp|ok = fonts_.draw(c, ss, l, x0 * 64, y, kWhite, alpha256(tok::alpha_mid)) && ok;|1
++ui/overlay.cpp|f.draw(c, ts, title_.c_str(), to64(tok::edge), tb, kWhite, alpha256(role::dialogTitle.alpha));|1
+diff --git a/player/ui/app.cpp b/player/ui/app.cpp
+index 151e2316..d4d2de9c 100644
+--- a/player/ui/app.cpp
++++ b/player/ui/app.cpp
+@@ -23479,12 +23479,12 @@ void App::overlay_event(const Event& e, int64_t now)
+         drag_top_ = jump ? jump_.offset() == 0 : menu_.has_notes() ? menu_.notes_first() == 0 : menu_.at_top();
+         drag_scrolled_ = false;
+         drag_y_min_ = e.y;
+-        if (over_ == Over::Sheet && row_typed(menu_.hit(e.y))) {
++        if (over_ == Over::Sheet && row_typed(menu_.hit(e.x, e.y))) {
+             lp_armed_ = true;
+             lp_at_ = e.ms;
+             lp_x_ = e.x;
+             lp_y_ = e.y;
+-            row_lp_ = menu_.hit(e.y);
++            row_lp_ = menu_.hit(e.x, e.y);
+         }
+         if (jump) {
+             int was = jump_.focus();
+@@ -23492,7 +23492,7 @@ void App::overlay_event(const Event& e, int64_t now)
+             deco_dirty_ = deco_dirty_ || jump_.focus() != was;
+         } else {
+             int was = menu_.pressed();
+-            menu_.press(menu_.hit(e.y));
++            menu_.press(menu_.hit(e.x, e.y));
+             over_press_ = over_press_ || menu_.pressed() != was;
+             if (over_ == Over::Sheet)
+                 sheet_prepare(menu_.pressed(), now);
+@@ -23558,7 +23558,7 @@ void App::overlay_event(const Event& e, int64_t now)
+         int64_t slop = std_u(tok::touchSlop);
+         if (dx * dx + dy * dy > slop * slop)
+             break;
+-        int i = menu_.hit(touch_y_);
++        int i = menu_.hit(touch_x_, touch_y_);
+         bool scrim = menu_.form() == Menu::Dialog ? !menu_.title_hit(touch_x_, touch_y_) && !menu_.lead_hit(touch_y_) &&
+                                                         !menu_.notes_hit(touch_y_)
+                                                   : touch_y_ < fx_div(fx_int(menu_.bottom_px() - menu_.panel_h()), ppu());
+@@ -25169,7 +25169,7 @@ bool App::back_target(fx x, fx y, int64_t now) const
+         if (y < fx_div(fx_int(menu_.bottom_px() - h + fx_round(fx_mul(kOne - p, fx_int(h)))), ppu()))
+             return true;
+     }
+-    if ((over_ == Over::Sheet || over_ == Over::Dialog) && !band && menu_.hit(y) < 0 &&
++    if ((over_ == Over::Sheet || over_ == Over::Dialog) && !band && menu_.hit(x, y) < 0 &&
+         (menu_.form() == Menu::Dialog ? !menu_.title_hit(x, y) && !menu_.lead_hit(y)
+                                       : y < fx_div(fx_int(menu_.bottom_px() - menu_.panel_h()), ppu())))
+         return true;
+diff --git a/player/ui/overlay.cpp b/player/ui/overlay.cpp
+index a62b1553..eac9621b 100644
+--- a/player/ui/overlay.cpp
++++ b/player/ui/overlay.cpp
+@@ -333,6 +333,73 @@ Rect Menu::render(Canvas& c, Fonts& f, int64_t now, bool thumb)
+     for (int i = 0; i < n; i++)
+         if ((size_t)i < gaps_.size() && gaps_[(size_t)i])
+             h[(size_t)i] += gap;
++    // A wide landscape canvas (the Pi panel's 614 u) lays a plain action sheet out in two columns, read down the
++    // left column then the right, when every action fits its column on one line and all rows fit the screen.
++    two_col_ = false;
++    if (landscape() && tok::canvasW > ((fx)540 << kFxBits) && form_ == Sheet && !read_only_ && !value_ && !cells_ &&
++        !parts && notes_.empty() && swatches_.empty() && lead_ == 0 && n >= 4) {
++        int colw = (kPortraitW - 2 * edge) / 2, rows_n = (n + 1) / 2;
++        bool fits = top_px_ + 2 * edge + title_h + rows_n * pitch <= bottom_px_;
++        for (int i = 0; fits && i < n; i++) {
++            bool mixed = i == mixed_row_ || ((size_t)i < mixed_.size() && mixed_[(size_t)i]);
++            fits = h[(size_t)i] == pitch && f.width64(mixed ? ms : is, model_.items[(size_t)i].c_str()) <
++                                                (colw - px(tok::gutter)) * 64;
++        }
++        two_col_ = fits;
++    }
++    if (two_col_) {
++        int rows_n = (n + 1) / 2, colw = (kPortraitW - 2 * edge) / 2;
++        first_ = 0;
++        max_first_ = 0;
++        pin_ = 0;
++        shown_ = n;
++        relayout_ = false;
++        panel_h_ = edge + title_h + rows_n * pitch + edge;
++        int y0 = bottom_px_ - panel_h_;
++        c.set_clip(keep);
++        c.fill({0, y0, kPortraitW, bottom_px_}, tok::color_bgElevated);
++        int tb = y0 + edge + f.ascent(ts.px);
++        int top0 = y0 + edge + title_h;
++        items_top_ = fx_div(fx_int(top0), ppu());
++        title_rect_ = {};
++        title_shown_ = !title_.empty() && title_h > 0;
++        if (title_shown_) {
++            f.draw(c, ts, title_.c_str(), to64(tok::edge), tb, kWhite, alpha256(role::dialogTitle.alpha));
++            int x0 = px(tok::edge), x1 = std::min(x0 + (f.width64(ts, title_.c_str()) >> 6), kPortraitW - edge);
++            title_rect_ = {x0, tb - f.ascent(ts.px), x1, tb + f.descent(ts.px)};
++        }
++        rows_.clear();
++        ends_.clear();
++        for (int i = 0; i < n; i++) {
++            int col = i / rows_n, row = i % rows_n;
++            int cx = edge + col * colw, rt = top0 + row * pitch;
++            Rect box{cx, rt, cx + colw - px(tok::gutter), rt + pitch};
++            rows_.push_back({i, box});
++            bool mixed = i == mixed_row_ || ((size_t)i < mixed_.size() && mixed_[(size_t)i]);
++            const TextStyle& s = mixed ? ms : is;
++            int base = rt + (pitch - f.ascent(s.px) - f.descent(s.px)) / 2 + f.ascent(s.px);
++            fx a = i == press_ ? kOne : list_.row_alpha(i, now, tok::type_dialogItem_alpha, tok::type_dialogItem_alphaDim);
++            uint32_t ink = i == mark_ ? accent(ui_scheme()) : kWhite;
++            if (i == press_ && !unglow_ && (i != mark_ || accent_off())) {
++                if (glow_.key() != i)
++                    glow_.down(i, now);
++                std::vector<GlowText> gt{{s, model_.items[(size_t)i], cx * 64, base}};
++                glow_.draw(c, f, gt, gt.size(), box, {}, now);
++            }
++            c.set_clip(box.intersect(keep));
++            f.draw(c, s, model_.items[(size_t)i].c_str(), cx * 64, base, ink, alpha256(a));
++            c.set_clip(keep);
++        }
++        bar_ = {};
++        fade_.track(false, false, now);
++        if (!held_)
++            fade_.release(now);
++        drawn_first_ = first_;
++        thumb_ = bar_.faded(fade_.at(now));
++        drawn_at_ = now;
++        bounds_ = {0, y0, kPortraitW, bottom_px_};
++        return bounds_;
++    }
+     struct NoteRow {
+         size_t k;
+         bool second;
+@@ -726,6 +793,19 @@ int Menu::row_at(fx y) const
+     return -1;
+ }
+ 
++int Menu::hit(fx x, fx y) const
++{
++    if (!two_col_)
++        return hit(y);
++    if (read_only_)
++        return -1;
++    int sx = fx_floor(fx_mul(x, ppu())), sy = fx_floor(fx_mul(y, ppu()));
++    for (const auto& r : rows_)
++        if (sx >= r.second.x0 && sx < r.second.x1 && sy >= r.second.y0 && sy < r.second.y1)
++            return r.first >= lead_ ? r.first : -1;
++    return -1;
++}
++
+ int Menu::hit(fx y) const
+ {
+     int r = read_only_ ? -1 : row_at(y);
+diff --git a/player/ui/overlay.h b/player/ui/overlay.h
+index 61433298..249c7175 100644
+--- a/player/ui/overlay.h
++++ b/player/ui/overlay.h
+@@ -135,6 +135,8 @@ public:
+     }
+     bool scroll_to(int first, int64_t now);
+     int hit(fx y) const;
++    // With the touch's x too: a two-column sheet needs it (the one-column ones ignore it).
++    int hit(fx x, fx y) const;
+     bool lead_hit(fx y) const;
+     bool title_hit(fx x, fx y) const;
+     bool animating(int64_t now) const
+@@ -179,6 +181,7 @@ private:
+     PressGlow glow_;
+     uint32_t serial_ = 0;
+     std::vector<std::pair<int, Rect>> rows_;
++    bool two_col_ = false;
+     std::vector<fx> ends_;
+ };
+ 
+-- 
+2.43.0
+

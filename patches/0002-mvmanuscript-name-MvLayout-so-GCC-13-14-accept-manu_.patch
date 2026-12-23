@@ -1,7 +1,7 @@
 From 3a07c83dc94d84591f031731ebdb672bdfa5e246 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 20 Dec 2026 12:28:21 -0600
-Subject: [PATCH 02/46] mvmanuscript: name MvLayout{} so GCC 13/14 accept
+Subject: [PATCH 02/47] mvmanuscript: name MvLayout{} so GCC 13/14 accept
  manu_layouts()
 
 GCC before 15 rejects the bare {} argument in this constexpr builder
